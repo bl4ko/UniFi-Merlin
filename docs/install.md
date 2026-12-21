@@ -2,18 +2,32 @@
 
 ## 1. Check the router
 
-Use a private working directory on a trusted workstation. Build from a reviewed commit or verify a release checksum. For mesh, use the [mesh bundle](mesh.md) and substitute its filename below. The controller must be reachable from the router at its private IPv4 address on TCP 8080. This release expects a WPA2/AES repeater, eth5 for 2.4 GHz, eth6 for the 5 GHz parent, wl1.1 for 5 GHz clients, and br0 for management.
+Use a private working directory on a trusted workstation. Build from a reviewed commit or verify a release checksum. The controller must be reachable from the router at its private IPv4 address on TCP 8080. This release expects a WPA2/AES repeater, eth5 for 2.4 GHz, eth6 for the 5 GHz parent, wl1.1 for 5 GHz clients, and br0 for management.
 
-On the workstation, set ROUTER to your verified SSH alias. Check space on JFFS first. This example creates a new directory and stops if one already exists.
+On the workstation, set `ROUTER` to your verified SSH alias. Choose the base archive below or set `bundle=UniFi-Merlin-mesh-arm64.tar.gz` for the [mesh bundle](mesh.md).
+
+```sh
+bundle=UniFi-Merlin-arm64.tar.gz
+```
+
+For a downloaded release, put the chosen archive and the release’s `SHA256SUMS` in a new `build` directory. Verify the archive before extraction. Continue only if the selected filename reports `OK`. Skip this step for a local build.
+
+```sh
+(cd build && grep -F "  $bundle" SHA256SUMS | shasum -a 256 -c -)
+```
+
+Each archive has its own manifest for the files inside. Check space on JFFS first. The installation command stops if the directory already exists.
 
 ```sh
 ssh "$ROUTER" 'df -h /jffs'
-ssh "$ROUTER" 'umask 077; mkdir /jffs/merlin-unifi && cd /jffs/merlin-unifi && tar -xzf -' <build/UniFi-Merlin-arm64.tar.gz
-cat build/SHA256SUMS
-ssh "$ROUTER" 'cd /jffs/merlin-unifi && openssl dgst -sha256 agent dhdmode services-start trial.sh LICENSE NOTICE'
+ssh "$ROUTER" 'umask 077; mkdir /jffs/merlin-unifi && cd /jffs/merlin-unifi && tar -xzf -' <"build/$bundle"
+tar -xOzf "build/$bundle" SHA256SUMS
+ssh "$ROUTER" 'cd /jffs/merlin-unifi || exit 1
+openssl dgst -sha256 agent dhdmode services-start trial.sh LICENSE NOTICE
+if test -f mesh.sh; then openssl dgst -sha256 mesh-profile mesh-radio mesh.sh; fi'
 ```
 
-Compare all digests with the local build before executing anything. Merlin can preserve the workstation’s numeric account IDs from older archives. Check ownership before enabling the privileged startup script. On the router, as the administrator:
+Compare each digest with the archive’s manifest before executing anything. Older archives can preserve the builder’s numeric account IDs. As the router administrator, check ownership and permissions before enabling the startup script.
 
 ```sh
 cd /jffs/merlin-unifi

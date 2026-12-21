@@ -46,4 +46,4 @@ package: all
 	cp services-start psta/trial.sh LICENSE NOTICE "$(OUT)/"
 	cd "$(OUT)" && chmod 700 $(BINARIES) && chmod 600 $(DATA)
 	cd "$(OUT)" && shasum -a 256 $(BINARIES) $(DATA) > SHA256SUMS
-	cd "$(OUT)" && chmod 600 SHA256SUMS && COPYFILE_DISABLE=1 tar $(TAR_OWNER) --numeric-owner -czf "$(ARCHIVE)" $(BINARIES) $(DATA) SHA256SUMS
+	cd "$(OUT)" && chmod 600 SHA256SUMS && COPYFILE_DISABLE=1 tar $(TAR_OWNER) --numeric-owner --format=ustar -czf "$(ARCHIVE)" $(BINARIES) $(DATA) SHA256SUMS
