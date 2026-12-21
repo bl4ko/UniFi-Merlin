@@ -24,6 +24,10 @@ git -C "$FW" commit -S -m 'fix(boot): restore a saved mesh station profile'
 
 The launcher builds the local commit with its pinned HND toolchain. Check `artifacts/<commit>/SHA256SUMS`, the installed root filesystem and the final router executable. The simulated tests in `make test` cover profile selection, inconsistent backups, failed writes and readback. A compiled image still requires a physical boot and recovery test. Keep the existing firmware available. Never flash the bootloader-containing `_cferom_ubi.w` variant or a UniFi image on the router.
 
+## Build verification
+
+An RT-AC86U build from the pinned base passed the fork's filesystem checks. The compiled recovery tests also passed as 32-bit ARM code using the HND toolchain. Reading the generated SquashFS back confirmed the recovery messages in `sbin/rc`. The `wl`, `dhd`, `nas`, `wlconf` and `dhd.ko` files matched the corresponding files on the running router byte for byte. The new image has not been flashed or booted on hardware.
+
 ## Radio support in this source tree
 
 The build uses precompiled Broadcom components for radio configuration and authentication. The `nas_arm_94908hnd` build copies the prebuilt NAS executable when the NAS source is absent. Setting `RTCONFIG_FBT` alone cannot build the missing fast-transition implementation. The tested driver rejected reads of `fbt`, `fbt_mdid` and `fbt_over_ds`, and the running network interfaces had no `phy80211` device. The client broadcasts support BSS Transition. No fast-transition key handoff has been demonstrated.

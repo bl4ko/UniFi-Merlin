@@ -29,11 +29,17 @@ By default the agent identifies known BSSIDs using `parents.json`. For sites wit
 
 With this file present, Environment reports use only its exact BSSID and SSID matches to identify site APs. Other observations still go to the controller without a site identity. The file cannot authorize an uplink. It does not change how other APs identify the ASUS. Keep the file mode 0600, check the count with the paired `-check` command, then restart the agent when the inventory changes. A malformed inventory disables Environment reporting and leaves ordinary surveys running.
 
+On Network 11, a second scan identified an additional SSID of a known AP after its exact entry was added. The previous warning stayed in the controller at its original timestamp. Other APs can still report the ASUS as an unrecognized device. Check the observed BSSID against the active broadcast list before drawing conclusions. A name match alone is insufficient.
+
 ## What happens on the radios
 
 Each visit uses a 35 ms passive dwell on one driver-approved channel. Visits are spaced at least one second apart. No probes are sent. The home channel is already measured continuously. A survey checks the gateway, parent authorization, channels, client lists and both broadcasts before and after each visit. A change or missing fresh measurement stops the sweep. The agent requests a scan abort on timeout. A process lock keeps surveys and radio provisioning apart. The router can pause data briefly during each visit. A driver or kernel hang can still require local recovery.
 
 The agent accepts authenticated `spectrum-scan`, `quick-scan` and `scan_band` requests. A quick scan selects a band. The driver supplies the legal channel list. Remote requests are limited to one every five minutes. A complete spectrum or quick scan publishes the radio tables before sending the completion event. Partial readings can appear without a completion event.
+
+## Check for a partial sweep
+
+A full-looking table can include old rows. Check both radio ages and the controller's completion time. On one live pass, 2.4 GHz refreshed while part of the 5 GHz table retained older readings. The next complete sweep refreshed both bands while the client remained associated. If a sweep stops, check the parent and gateway and wait for a quiet interval before requesting another one.
 
 ## Interpret the results
 

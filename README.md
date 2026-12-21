@@ -18,12 +18,14 @@ Connect an ASUS RT-AC86U running Asuswrt-Merlin to UniFi Network. The agent repo
 | AirView | CHANIM airtime and interference for measured channels. Opt-in [passive surveys](docs/surveys.md) on both bands, one channel at a time. Separate opt-in for Environment reports |
 | Radio controls | Opt-in 2.4 GHz channels 1, 6 or 11 at 20 MHz, 6–14 dBm power cap and 802.11v BSS Transition |
 | Additional controls | Opt-in SSID visibility, intra-BSS isolation, proxy ARP, BSS load advertisement and 2.4 GHz DTIM. Separate opt-in for per-broadcast client limits |
-| UniFi mesh v3 | Experimental four-address link, optional pinned backup parent, one tagged client VLAN, local recovery to WET |
+| UniFi mesh v3 | Experimental four-address link with [automatic failover between two pinned parents](docs/mesh.md#optional-backup-parent), one tagged client VLAN and local recovery to WET |
 | Direct PSTA | Separate experimental mode. Individual proxy authorization can fail while management stays online |
 | 802.11r, verified 802.11k neighbor lists, raw RF spectrum analysis | Unsupported |
 | Extra SSIDs, multiple client VLANs, client password rotation, firmware upgrades and remote resets | Unsupported |
 
 The 5 GHz client radio shares airtime and a channel with its parent. Clients make the final roaming decision. Use one uplink mode at a time. Mesh requires a tagged client network at the parent. PSTA can work on a regular Wi-Fi broadcast, with additional upstream associations.
+
+Automatic parent failover was [tested on one RT-AC86U](docs/design.md#two-parent-test). Expect a short interruption during a switch. Controller support for the ASUS is unofficial.
 
 ## Quick start
 
@@ -34,6 +36,8 @@ Build on a workstation with Go 1.24 or newer, Make, Zig, tar and shasum.
 ```sh
 make package
 ```
+
+**Version note.** The `v0.1.0-alpha.1` prerelease supports a single mesh parent. Build the current source for two parents, Environment reports, additional radio controls and station stream counts.
 
 The base archive is `build/UniFi-Merlin-arm64.tar.gz`. For the complete mesh bundle, use `make package-mesh` with Docker. The [releases page](https://github.com/bl4ko/UniFi-Merlin/releases) has packaged builds when available. Choose one bundle and verify its SHA-256 checksum. Extract it in a private directory on the router over verified SSH. Run a read-only hardware check before installation.
 
