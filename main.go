@@ -263,13 +263,21 @@ func main() {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		log.Fatal(err)
 	}
-	if *reportEnvironment {
-		if !s.GCM || !validKey(s.Key) {
+	dir := filepath.Dir(path)
+	if *reportEnvironment || *check {
+		if *reportEnvironment && (!s.GCM || !validKey(s.Key)) {
 			log.Fatal("environment reporting requires an existing GCM pairing")
 		}
-		scans.environment = &environment{parents: metrics.parents}
+		scans.environment, err = loadEnvironment(dir, metrics.parents)
+		if err != nil {
+			if *check {
+				log.Fatal(err)
+			}
+			log.Printf("Environment reports disabled: %v", err)
+		} else if *check {
+			fmt.Printf("Site broadcast identities available for Environment reports %d\n", len(scans.environment.site))
+		}
 	}
-	dir := filepath.Dir(path)
 	if *mesh || *check {
 		peer, loadErr := loadMesh(dir, metrics.parents)
 		if loadErr != nil && (*mesh || !errors.Is(loadErr, os.ErrNotExist)) {

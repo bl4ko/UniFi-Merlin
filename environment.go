@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -16,6 +21,10 @@ type beacon struct {
 	mac, ssid     string
 	signal, noise int
 	seen          time.Time
+}
+
+func visibleSSID(s string) bool {
+	return len(s) > 0 && len(s) <= 32 && utf8.ValidString(s) && strings.IndexFunc(s, unicode.IsControl) < 0 && !strings.HasPrefix(s, "vwire-")
 }
 
 // Broadcom impl51 wl_scan_results_t with variable-length wl_bss_info_t v109 records.
@@ -57,7 +66,7 @@ func parseBeacons(v visit, data []byte) ([]beacon, error) {
 			continue
 		}
 		ssid := string(p[19 : 19+n])
-		if !utf8.ValidString(ssid) || strings.IndexFunc(ssid, unicode.IsControl) >= 0 || strings.HasPrefix(ssid, "vwire-") {
+		if !visibleSSID(ssid) {
 			continue
 		}
 		out = append(out, beacon{block: b, mac: mac, ssid: ssid, signal: signal, noise: int(int8(p[80]))})
@@ -68,9 +77,51 @@ func parseBeacons(v visit, data []byte) ([]beacon, error) {
 	return out, nil
 }
 
+type siteBroadcast struct {
+	BSSID  string `json:"bssid"`
+	Device string `json:"device"`
+	SSID   string `json:"ssid"`
+}
+
 type environment struct {
-	parents map[string]string
+	site    map[string]siteBroadcast
 	pending map[string]beacon
+}
+
+func loadEnvironment(dir string, parents map[string]string) (*environment, error) {
+	e := &environment{site: make(map[string]siteBroadcast)}
+	data, err := os.ReadFile(filepath.Join(dir, "environment.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		for bssid, device := range parents {
+			if validUnicast(bssid) && validUnicast(device) {
+				e.site[bssid] = siteBroadcast{BSSID: bssid, Device: device}
+			}
+		}
+		return e, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	invalid := errors.New("invalid or conflicting Environment broadcast inventory")
+	var rows []siteBroadcast
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&rows) != nil || dec.Decode(new(any)) != io.EOF || len(rows) == 0 {
+		return nil, invalid
+	}
+	for _, row := range rows {
+		if !validUnicast(row.BSSID) || !validUnicast(row.Device) || !visibleSSID(row.SSID) {
+			return nil, invalid
+		}
+		if old, known := parents[row.BSSID]; known && old != row.Device {
+			return nil, invalid
+		}
+		if _, duplicate := e.site[row.BSSID]; duplicate {
+			return nil, invalid
+		}
+		e.site[row.BSSID] = row
+	}
+	return e, nil
 }
 
 func (e *environment) collect(v visit, visited time.Time) {
@@ -108,8 +159,8 @@ func (e *environment) publish(state map[string]any, now time.Time) {
 		if b.noise > -128 && b.noise < b.signal {
 			row["noise"], row["rssi"] = b.noise, b.signal-b.noise
 		}
-		if parent := e.parents[b.mac]; validUnicast(parent) {
-			row["is_unifi"], row["serialno"] = true, parent
+		if peer, known := e.site[b.mac]; known && (peer.SSID == "" || peer.SSID == b.ssid) {
+			row["is_unifi"], row["serialno"] = true, peer.Device
 		}
 		bands[i] = append(bands[i], row)
 	}
