@@ -40,6 +40,60 @@ func channelWidth(status string) (width, center int) {
 	return 0, 0
 }
 
+// Broadcom groups HT indices in sets of eight and prints a VHT row per stream.
+func stationStreams(info string, vht bool) int {
+	n := 0
+	for _, line := range strings.Split(info, "\n") {
+		name, raw, ok := strings.Cut(line, ":")
+		name = strings.TrimSpace(name)
+		if !vht {
+			if name != "MCS SET" || !ok {
+				continue
+			}
+			set := strings.TrimSpace(raw)
+			if !strings.HasPrefix(set, "[") || !strings.HasSuffix(set, "]") {
+				return 0
+			}
+			mcs := strings.Fields(set[1 : len(set)-1])
+			if len(mcs) > 0 && mcs[len(mcs)-1] == "32" {
+				mcs = mcs[:len(mcs)-1]
+			}
+			if len(mcs) > 32 || len(mcs)%8 != 0 {
+				return 0
+			}
+			for i, s := range mcs {
+				if s != strconv.Itoa(i) {
+					return 0
+				}
+			}
+			return len(mcs) / 8
+		}
+		if n == 0 && name != "VHT SET" {
+			continue
+		}
+		if n > 0 && name != "" {
+			if name == "VHT SET" {
+				return 0
+			}
+			break
+		}
+		if !ok {
+			break
+		}
+		n++
+		rates := strings.Fields(raw)
+		if n > 4 || len(rates) < 8 || len(rates) > 12 {
+			return 0
+		}
+		for i, s := range rates {
+			if s != strconv.Itoa(i)+"x"+strconv.Itoa(n) {
+				return 0
+			}
+		}
+	}
+	return n
+}
+
 func stationInfo(info string) map[string]any {
 	s := map[string]any{}
 	var authorized bool
@@ -90,6 +144,11 @@ func stationInfo(info string) map[string]any {
 	}
 	if !authorized {
 		return nil
+	}
+	if s["is_11n"] == true || s["is_11ac"] == true {
+		if n := stationStreams(info, s["is_11ac"] == true); n > 0 {
+			s["nss"] = n
+		}
 	}
 	// Broadcom includes every AP broadcast, even those before association, in each station's totals.
 	for _, suffix := range []string{"bytes", "packets"} {

@@ -104,3 +104,32 @@ esac
 		t.Fatal("down interface")
 	}
 }
+
+func TestStationStreamCounts(t *testing.T) {
+	const authorized = "state: AUTHENTICATED ASSOCIATED AUTHORIZED\nflags 0x11: WME "
+	const ht = "MCS SET : [ 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 32 ]"
+	const a = "VHT SET : 0x1 1x1 2x1 3x1 4x1 5x1 6x1 7x1 8x1 9x1"
+	const b = "\n        : 0x2 1x2 2x2 3x2 4x2 5x2 6x2 7x2 8x2 9x2"
+	for _, tc := range []struct {
+		flags, table string
+		want         any
+	}{
+		{"N_CAP", ht, 2},
+		{"N_CAP", "MCS SET : [ 0 1 2 3 4 5 6 7 ]", 1},
+		{"N_CAP VHT_CAP", ht + "\n" + a, 1},
+		{"VHT_CAP", a + b + "\nWNM: 0x1", 2},
+		{"VHT_CAP", a + b + "\n: 0x3 1x3 2x3 3x3 4x3 5x3 6x3 7x3\n: 0x4 1x4 2x4 3x4 4x4 5x4 6x4 7x4", 4},
+		{"VHT_CAP", ht, nil},
+		{"VHT_CAP", a + "\n : 0x3 1x3 2x3 3x3 4x3 5x3 6x3 7x3", nil},
+		{"VHT_CAP", a + "\n : 0x2", nil},
+		{"VHT_CAP", a + "\n" + a, nil},
+		{"N_CAP", "MCS SET : [ 0 1 2 3 5 6 7 8 ]", nil},
+		{"N_CAP", "MCS SET : [ 0 1 2 3 4 5 6 7", nil},
+		{"", ht, nil},
+	} {
+		row := stationInfo(authorized + tc.flags + "\n" + tc.table)
+		if row["nss"] != tc.want {
+			t.Fatal(tc, row)
+		}
+	}
+}
