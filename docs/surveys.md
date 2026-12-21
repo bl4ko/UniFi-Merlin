@@ -12,9 +12,22 @@ For controller requests, start the paired agent with `-allow-survey` or create `
 
 Starting with the source after v0.1.0-alpha.1, the paired agent can also report nearby Wi-Fi broadcasts heard during the same passive visits. This is **off by default**. Use both `-allow-survey -report-environment`, or create both `survey.enabled` and `environment.enabled` before restarting the paired agent with the current startup hook. Remove `environment.enabled` and restart the agent to stop sending these observations. The standalone `-survey` command sends nothing to UniFi.
 
-This option shares visible network names, BSSIDs, channel, width and measured signal with the paired controller. It includes noise and signal-to-noise ratio when available. UniFi can retain this data. Check your site's privacy requirements first. The agent labels a mapped BSSID with its device MAC from `parents.json`. Keep that map current. The controller can flag an unmapped broadcast using your network name.
+This option shares visible network names, BSSIDs, channel, width and measured signal with the paired controller. It includes noise and signal-to-noise ratio when available. UniFi can retain this data. Check your site's privacy requirements first. UniFi can flag an unrecognized broadcast using one of your network names. Check the reporting device and the observed BSSID against your controller inventory.
 
 The reader accepts only beacons received on the visited primary channel. It skips cached results, hidden names, the private mesh profile and invalid signal measurements. Each observation expires after 30 seconds and is sent at most once in a regular inform. The reader adds no extra channel visits. Short passive visits can miss beacons. The home channel uses continuous airtime measurements and is excluded from the visits. Check AirView's Environment view for recent observations attributed to this AP.
+
+### Identify other APs at your site
+
+By default the agent identifies known BSSIDs using `parents.json`. For sites with additional SSIDs, create a private `environment.json` beside `pairing.json`. Use the controller's current AP records. Include each visible 2.4 and 5 GHz broadcast's BSSID and exact SSID from `vap_table` and the owning AP's device MAC. This synthetic example shows two broadcasts on the same AP.
+
+```json
+[
+  {"bssid":"02:00:00:00:01:02","device":"02:00:00:00:01:01","ssid":"Workshop"},
+  {"bssid":"02:00:00:00:01:04","device":"02:00:00:00:01:01","ssid":"Guest"}
+]
+```
+
+With this file present, Environment reports use only its exact BSSID and SSID matches to identify site APs. Other observations still go to the controller without a site identity. The file cannot authorize an uplink. It does not change how other APs identify the ASUS. Keep the file mode 0600, check the count with the paired `-check` command, then restart the agent when the inventory changes. A malformed inventory disables Environment reporting and leaves ordinary surveys running.
 
 ## What happens on the radios
 

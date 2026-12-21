@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/binary"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -69,13 +71,17 @@ func TestEnvironmentInform(t *testing.T) {
 	stale := ng
 	stale.seen = now.Add(-30 * time.Second)
 	stale.mac = "02:00:00:00:00:03"
-	e := environment{parents: map[string]string{ng.mac: syntheticParent}, pending: map[string]beacon{ng.mac: ng, na.mac: na, stale.mac: stale}}
+	e, err := loadEnvironment(t.TempDir(), map[string]string{ng.mac: syntheticParent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.pending = map[string]beacon{ng.mac: ng, na.mac: na, stale.mac: stale}
 	s := surveyController{enabled: true}
 	state := map[string]any{}
 	if s.decorate(state) || state["scan_radio_table"] != nil {
 		t.Fatal("unsolicited environment report")
 	}
-	s.environment = &e
+	s.environment = e
 	s.notification = map[string]any{"event_string": "EVT_AP_QuickScanEvent"}
 	if !s.decorate(map[string]any{}) || len(e.pending) != 3 {
 		t.Fatal("consumed results in notification")
@@ -114,4 +120,44 @@ func FuzzBeaconTable(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestSeparateSiteInventory(t *testing.T) {
+	dir := t.TempDir()
+	const bssid = "02:10:20:30:40:53"
+	const ordinary = "02:10:20:30:40:51"
+	parents := map[string]string{ordinary: syntheticParent}
+	const row = `{"bssid":"02:10:20:30:40:53","device":"02:10:20:30:40:50","ssid":"Workshop"}`
+	load := func(data string) (*environment, error) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "environment.json"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return loadEnvironment(dir, parents)
+	}
+	for _, data := range []string{"[]", "null", "[" + row + "," + row + "]", "[" + row + "]{}", "[" + strings.Replace(row, bssid, "03:10:20:30:40:53", 1) + "]",
+		"[" + strings.Replace(row, "Workshop", meshNetwork, 1) + "]", "[" + strings.Replace(row, "Workshop", "", 1) + "]",
+		"[" + strings.Replace(strings.Replace(row, bssid, ordinary, 1), syntheticParent, bssid, 1) + "]",
+		"[" + strings.Replace(row, `"ssid"`, `"other"`, 1) + "]"} {
+		if env, err := load(data); err == nil || env != nil || strings.Contains(err.Error(), "Workshop") {
+			t.Fatal("failed to reject invalid inventory")
+		}
+	}
+	env, err := load("[" + row + "]")
+	if err != nil || len(parents) != 1 || parents[ordinary] != syntheticParent || parents[bssid] != "" {
+		t.Fatal("changed eligible parents", err)
+	}
+	for _, tc := range []struct {
+		mac, ssid string
+		known     bool
+	}{{bssid, "Workshop", true}, {bssid, "Other", false}, {ordinary, "Workshop", false}} {
+		b := beacon{block: block{44, 40, 5230}, mac: tc.mac, ssid: tc.ssid, signal: -67, seen: time.Now()}
+		env.pending = map[string]beacon{tc.mac: b}
+		state := map[string]any{}
+		env.publish(state, time.Now())
+		info := state["scan_radio_table"].([]map[string]any)[0]["scan_table"].([]map[string]any)[0]
+		if (info["is_unifi"] == true) != tc.known || (info["serialno"] == syntheticParent) != tc.known {
+			t.Fatal(tc, info)
+		}
+	}
 }
