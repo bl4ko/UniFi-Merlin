@@ -25,7 +25,7 @@ func (c radioChange) allowed() error {
 		return errors.New("unsupported radio interface")
 	}
 	switch c.field {
-	case "closed", "ap_isolate", "proxy_arp", "wnm", "bss_maxassoc":
+	case "closed", "ap_isolate", "proxy_arp", "wnm", "bss_maxassoc", "bssload":
 	case "channel", "txpwr1", "dtim":
 		if c.iface != "eth5" {
 			return errors.New("setting requires independent radio")
@@ -220,7 +220,7 @@ func (s session) plan(previousPower int, controls radioControls) (radioPlan, err
 			return nil, fmt.Errorf("%s no longer matches controller broadcast", iface)
 		}
 		for _, field := range []struct{ name, mode string }{
-			{"wnm", w.Transition}, {"ap_isolate", w.Isolation}, {"closed", w.Hidden}, {"proxy_arp", w.ProxyARP},
+			{"wnm", w.Transition}, {"ap_isolate", w.Isolation}, {"closed", w.Hidden}, {"proxy_arp", w.ProxyARP}, {"bssload", w.QBSS},
 		} {
 			if field.mode == "" || (!controls.bss && field.name != "wnm") {
 				continue

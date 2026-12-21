@@ -74,6 +74,15 @@ func (s session) checkPairing(metrics *telemetry, report map[string]any) error {
 		return errors.New("expected a paired GCM session")
 	}
 	fmt.Println("Pairing matches this router and controller. No inform sent.")
+	fmt.Println("Read-only radio comparison from the last saved controller configuration")
+	for i, iface := range []string{"eth5", "wl1.1"} {
+		if s.WLAN[i].ID == "" {
+			continue
+		}
+		for _, line := range compareFeatures(iface, localFeatures(iface), s.WLAN[i].Review) {
+			fmt.Println(line)
+		}
+	}
 	plan, err := s.plan(s.PowerDBM, radioControls{bss: true, limits: true})
 	if err != nil {
 		return err
