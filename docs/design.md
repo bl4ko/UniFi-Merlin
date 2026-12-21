@@ -29,6 +29,6 @@ The [mesh pilot](mesh.md) used the controller-provisioned 5 GHz mesh profile, Br
 | SSID or key changes | Transactional rotation of the shared client and uplink credentials with independent recovery. |
 | Roaming | The driver accepted neighbor-report mode but returned an empty table after an insertion. Fast-transition controls were unavailable. BSS Transition alone leaves roaming decisions to clients. |
 | Administration | Locate LED, client policies, minimum RSSI, steering, restart and signed agent upgrades require device-specific safeguards. |
-| Firmware | The package installs on JFFS. A distributable firmware build requires a matching toolchain and a separate review of vendor redistribution rights. |
+| Firmware | The optional [firmware boot check](firmware.md) needs a physical reboot test. Distribution of firmware images requires separate review of vendor licenses. |
 
 Please report hardware results with model, driver versions and redacted symptoms. Never upload router backups or pairing files.

@@ -52,7 +52,7 @@ make package
 make package-mesh
 ```
 
-The tests use ShellCheck and Docker. Isolated tests exercise startup and rollback with mocked drivers. The mesh bundle builds a 32-bit helper for Merlin’s own configuration library using a pinned AMD64 toolchain container. On Linux, `make package ARM_CC=aarch64-linux-gnu-gcc` can replace Zig with a static cross compiler and ARM64 libc headers. The project includes source and router scripts. It does not redistribute Merlin or proprietary drivers.
+The tests use ShellCheck and Docker. Isolated tests exercise startup and rollback with mocked drivers. The mesh bundle builds a 32-bit helper for Merlin’s own configuration library using a pinned AMD64 toolchain container. On Linux, `make package ARM_CC=aarch64-linux-gnu-gcc` can replace Zig with a static cross compiler and ARM64 libc headers. The [optional firmware boot check](docs/firmware.md) can recover a mesh SSID saved by a different service. The project does not redistribute Merlin or proprietary drivers.
 
 See [implementation and validation](docs/design.md) for counter semantics, test coverage and the hardware constraints on future work.
 
