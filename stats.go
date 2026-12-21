@@ -275,6 +275,15 @@ func (t *telemetry) uplinkStats(iface, mac, lan string, radio map[string]any, tr
 	}
 	link := maps.Clone(radio)
 	link["usage"], link["name"], link["bssid"] = "uplink", iface, mac
-	link["essid"], link["sta_table"] = nvram("wlc_ssid"), []map[string]any{sta}
+	ssid, err := nativeSSID(info)
+	if err != nil {
+		return nil, err
+	}
+	if ssid != "" {
+		link["uplink_bssid"] = parent.String()
+	} else {
+		ssid = nvram("wlc_ssid")
+	}
+	link["essid"], link["sta_table"] = ssid, []map[string]any{sta}
 	return link, nil
 }

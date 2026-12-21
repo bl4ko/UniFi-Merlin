@@ -31,6 +31,7 @@ type session struct {
 	Channel    int
 	PowerDBM   int
 	Version    string
+	mesh       *meshPeer
 }
 
 func validKey(key string) bool {
@@ -124,6 +125,15 @@ func (s session) update(body []byte) (session, error) {
 		if next.Key == factoryKey {
 			return s, errors.New("awaiting adoption key")
 		}
+		if s.mesh != nil && s.mesh.action != "" && s.GCM && validKey(s.Key) && r.System != "" {
+			profile, err := meshCredentials(r.System, s.mesh.Parent)
+			if err != nil {
+				s.mesh.action, s.mesh.profile = "", ""
+				log.Print(err)
+			} else {
+				s.mesh.profile = profile
+			}
+		}
 		return next, nil
 	default:
 		return s, errors.New("unsupported controller command")
@@ -172,16 +182,20 @@ func (s session) exchange(state map[string]any) (session, error) {
 }
 
 func main() {
+	mesh := flag.Bool("mesh", false, "enable an explicitly configured UniFi mesh uplink")
 	localScan := flag.Bool("survey", false, "run one guarded passive survey locally without sending an inform")
 	remoteScan := flag.Bool("allow-survey", false, "accept authenticated requests for guarded passive surveys")
 	manage := flag.Bool("manage", false, "apply supported controller settings to the radios")
 	bss := flag.Bool("manage-bss", false, "also manage visibility, isolation, proxy ARP and 2.4 GHz DTIM (requires -manage)")
 	check := flag.Bool("check", false, "read local hardware and report readiness without contacting a controller")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: agent -survey | agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-allow-survey] [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
+		fmt.Fprintln(os.Stderr, "usage: agent -survey | agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-mesh] [-allow-survey] [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if *mesh && (*localScan || *check) {
+		log.Fatal("-mesh cannot be used with -check or -survey")
+	}
 	if *localScan {
 		if flag.NArg() != 0 || *manage || *bss || *remoteScan || *check {
 			log.Fatal("-survey must be used alone")
@@ -231,6 +245,7 @@ func main() {
 		log.Fatal(err)
 	}
 	var applied session
+	var lastApplied time.Time
 	scans := surveyController{enabled: *remoteScan}
 	var metrics telemetry
 	parents, err := os.ReadFile(filepath.Join(filepath.Dir(path), "parents.json"))
@@ -241,6 +256,28 @@ func main() {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		log.Fatal(err)
 	}
+	dir := filepath.Dir(path)
+	if *mesh || *check {
+		peer, loadErr := loadMesh(dir, metrics.parents)
+		if loadErr != nil && (*mesh || !errors.Is(loadErr, os.ErrNotExist)) {
+			log.Fatal(loadErr)
+		}
+		if *mesh {
+			if !s.GCM || !validKey(s.Key) {
+				log.Fatal("mesh requires an existing GCM pairing")
+			}
+			s.mesh = peer
+			if _, err := os.Stat(filepath.Join(dir, "mesh.enabled")); err == nil {
+				if _, err := os.Lstat(meshRuntime); errors.Is(err, os.ErrNotExist) {
+					if e := peer.request("boot"); e != nil {
+						log.Print(e)
+					}
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				log.Fatal(err)
+			}
+		}
+	}
 	if *check {
 		if err := checkHardware(s, &metrics); err != nil {
 			log.Fatal(err)
@@ -249,8 +286,16 @@ func main() {
 	}
 	scanSignal := make(chan os.Signal, 1)
 	signal.Notify(scanSignal, syscall.SIGUSR1)
+	meshSignal := make(chan os.Signal, 1)
+	signal.Notify(meshSignal, syscall.SIGUSR2)
 	for {
 		select {
+		case <-meshSignal:
+			if s.mesh != nil && scans.job == nil {
+				if e := s.mesh.request("enroll"); e != nil {
+					log.Print(e)
+				}
+			}
 		case <-scanSignal:
 			if scans.enabled && s.GCM && validKey(s.Key) {
 				if err := scans.start(scanRequest{command: "spectrum-scan"}); err != nil {
@@ -280,10 +325,11 @@ func main() {
 				err = scans.job.lock.Close()
 				scans.job = nil
 			}
-			if err == nil && *manage && scans.job == nil && s.GCM && validKey(s.Key) && next != applied {
+			if err == nil && *manage && scans.job == nil && s.GCM && validKey(s.Key) && (next != applied || time.Since(lastApplied) >= time.Minute) {
 				err = next.provision(s, path, *bss)
 				if err == nil {
 					applied = next
+					lastApplied = time.Now()
 				}
 			} else if err == nil && next != s {
 				err = next.save(path)
@@ -296,6 +342,15 @@ func main() {
 					continue
 				}
 			}
+		}
+		if err == nil {
+			err = s.mesh.reportAccepted(state)
+		}
+		if err == nil && scans.job == nil {
+			err = s.mesh.launch(metrics.parents)
+		}
+		if err != nil && s.mesh != nil && s.mesh.profile != "" {
+			s.mesh.action, s.mesh.profile = "", ""
 		}
 		if err != nil {
 			if scans.job != nil {

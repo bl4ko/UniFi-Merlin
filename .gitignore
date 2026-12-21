@@ -14,3 +14,8 @@ psta.enabled
 manage.enabled
 manage-bss.enabled
 survey.enabled
+mesh.json
+mesh.enabled
+mesh.profile
+/mesh-profile
+/mesh-radio

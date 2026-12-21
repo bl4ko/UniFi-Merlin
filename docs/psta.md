@@ -1,6 +1,6 @@
 # Direct proxy stations
 
-Broadcom PSTA creates an upstream station for each downstream MAC. The wireless parent can see separate source addresses without a wired uplink or a tunnel. Broadcasts still share airtime. The parent must accept additional associations.
+Broadcom PSTA creates an upstream station for each downstream MAC. The wireless parent can see separate source addresses without a wired uplink or a tunnel. If [mesh](mesh.md) is active, disable it before trying PSTA. A proxy can remain associated without authorization even after other clients have passed traffic. Broadcasts still share airtime. The parent must accept additional associations.
 
 **A trial interrupts the repeater.** Keep local recovery access. Automatic rollback cannot recover from a kernel hang or power failure. This feature is independent of controller radio management. A running, paired agent is required for the supplied shared boot hook.
 

@@ -6,6 +6,8 @@ Initial adoption uses UniFi's publicly known bootstrap value. It cannot authenti
 
 The controller can send sensitive configuration in an inform reply. The agent stores the pairing key, device identity, controller endpoint, matching WLAN identifiers and selected settings. Keep the installation directory private (0700), the pairing file private (0600), and router backups protected. Never post pairing data, raw inform messages, WLAN keys, logs containing MAC addresses or network inventories in issues.
 
+The [mesh bundle](docs/mesh.md) requires the existing GCM pairing and a local parent and VLAN selection. The hidden mesh profile arrives over the authenticated inform channel. The helper uses a private RAM directory, briefly sets the uplink credentials in Merlin’s runtime configuration, restores the normal key after authentication and keeps the mesh SSID until fallback. It never requests an NVRAM commit. Avoid concurrent firmware settings saves. A save by another process can persist runtime variables. Keep the untagged parent network outside the client bridge.
+
 The PSTA helper accesses a model-specific driver ABI. Do not remove its compatibility checks. Keep a recovery path available before trying it. Never test a radio change across your only remote connection without a working rollback.
 
 Use GitHub's private vulnerability reporting on this repository for security issues. Include the affected commit, router model, firmware family, and a description without secrets.

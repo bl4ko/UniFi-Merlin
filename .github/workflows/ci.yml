@@ -3,6 +3,9 @@ on:
   pull_request:
   push:
     branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -21,5 +24,8 @@ jobs:
           cache: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross shellcheck
       - run: make test test-boot
+      - run: GOOS=linux GOARCH=arm64 go vet ./...
       - run: make package ARM_CC=aarch64-linux-gnu-gcc
+      - run: cd build && shasum -a 256 -c SHA256SUMS
+      - run: make package-mesh ARM_CC=aarch64-linux-gnu-gcc
       - run: cd build && shasum -a 256 -c SHA256SUMS
