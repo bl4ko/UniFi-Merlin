@@ -105,6 +105,13 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 			stats = append(stats, rstat)
 		}
 		metrics.radioMetrics(i, iface, radio, rstat)
+		if band == "na" {
+			if vht, err := wl(iface, "vhtmode"); err != nil {
+				log.Print(err)
+			} else if vht == "0" || vht == "1" {
+				radio["is_11ac"] = vht == "1"
+			}
+		}
 		if metrics.streams[i] == 0 {
 			metrics.streams[i] = radioStreams(iface)
 		}

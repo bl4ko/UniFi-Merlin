@@ -98,6 +98,9 @@ func (s session) checkPairing(metrics *telemetry, report map[string]any) error {
 		stations, _ := vap["sta_table"].([]map[string]any)
 		if vap["usage"] == "uplink" && len(stations) == 1 {
 			uplinkChannel, _ = vap["channel"].(int)
+			if n, ok := stations[0]["nss"].(int); ok {
+				fmt.Printf("Uplink rate set supports %d spatial streams\n", n)
+			}
 			if tx, rx := stations[0]["tx_rate"], stations[0]["rx_rate"]; tx != nil && rx != nil {
 				fmt.Printf("Mapped parent, last TX/RX rates %v/%v kbps\n", tx, rx)
 			}
