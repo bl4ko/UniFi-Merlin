@@ -274,7 +274,8 @@ func TestBSSOptIn(t *testing.T) {
 
 func mockTools(t *testing.T, dir string) {
 	t.Helper()
-	oldWL, oldNV := wlPath, nvramPath
+	oldWL, oldNV, oldDHD := wlPath, nvramPath, dhdPath
+	dhdPath = filepath.Join(dir, "dhd")
 	wlPath, nvramPath = filepath.Join(dir, "wl"), filepath.Join(dir, "nvram")
-	t.Cleanup(func() { wlPath, nvramPath = oldWL, oldNV })
+	t.Cleanup(func() { wlPath, nvramPath, dhdPath = oldWL, oldNV, oldDHD })
 }

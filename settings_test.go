@@ -118,3 +118,26 @@ func TestRejectMismatchedPush(t *testing.T) {
 		}
 	}
 }
+
+func TestIsolationRequiresHostForwarding(t *testing.T) {
+	dir := radioFixture(t)
+	c := radioChange{iface: "wl1.1", field: "ap_isolate"}
+	if n, err := c.read(); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if err := c.write(1); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "wl1.1.ap_isolate")); err != nil || string(got) != "1\n" {
+		t.Fatal(string(got), err)
+	}
+	for _, v := range []string{"0", "2", "unknown"} {
+		t.Setenv("RADIO_MODE", v)
+		if _, err := c.read(); err == nil {
+			t.Fatal("unverified firmware mode", v)
+		}
+		if c.write(0) == nil {
+			t.Fatal("wrote with unknown forwarding mode", v)
+		}
+	}
+}

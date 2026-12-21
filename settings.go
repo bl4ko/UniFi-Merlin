@@ -36,11 +36,26 @@ func (c radioChange) allowed() error {
 	return nil
 }
 
+func (c radioChange) command(args ...string) (string, error) {
+	if c.field != "ap_isolate" {
+		return wl(c.iface, args...)
+	}
+	// AP_ISOLATE_SENDUP_ALL delegates forwarding to the DHD host driver.
+	mode, err := wl(c.iface, "ap_isolate")
+	if err != nil {
+		return "", err
+	}
+	if mode != "1" {
+		return "", fmt.Errorf("unknown AP forwarding mode on %s", c.iface)
+	}
+	return driverCommand(dhdPath, c.iface, args...)
+}
+
 func (c radioChange) read() (int, error) {
 	if err := c.allowed(); err != nil {
 		return 0, err
 	}
-	value, err := wl(c.iface, c.field)
+	value, err := c.command(c.field)
 	if err != nil {
 		return 0, err
 	}
@@ -88,7 +103,7 @@ func (c radioChange) write(target int) error {
 	case "txpwr1":
 		args = []string{"txpwr1", "-q", strconv.Itoa(target)}
 	}
-	if _, err := wl(c.iface, args...); err != nil {
+	if _, err := c.command(args...); err != nil {
 		return err
 	}
 	for range attempts {
