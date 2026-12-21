@@ -1,5 +1,10 @@
 OUT ?= build
 ARM_CC ?= zig cc -target aarch64-linux-musl
+ifeq ($(shell uname -s),Darwin)
+TAR_OWNER = --uid 0 --gid 0
+else
+TAR_OWNER = --owner=0 --group=0
+endif
 ALPINE = alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 
 .PHONY: all test test-boot package
@@ -21,5 +26,6 @@ test-boot:
 
 package: all
 	cp services-start psta/trial.sh LICENSE NOTICE "$(OUT)/"
+	cd "$(OUT)" && chmod 700 agent dhdmode services-start && chmod 600 trial.sh LICENSE NOTICE
 	cd "$(OUT)" && shasum -a 256 agent dhdmode services-start trial.sh LICENSE NOTICE > SHA256SUMS
-	cd "$(OUT)" && COPYFILE_DISABLE=1 tar -czf UniFi-Merlin-arm64.tar.gz agent dhdmode services-start trial.sh LICENSE NOTICE SHA256SUMS
+	cd "$(OUT)" && chmod 600 SHA256SUMS && COPYFILE_DISABLE=1 tar $(TAR_OWNER) --numeric-owner -czf UniFi-Merlin-arm64.tar.gz agent dhdmode services-start trial.sh LICENSE NOTICE SHA256SUMS

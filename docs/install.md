@@ -13,12 +13,14 @@ cat build/SHA256SUMS
 ssh "$ROUTER" 'cd /jffs/merlin-unifi && openssl dgst -sha256 agent dhdmode services-start trial.sh LICENSE NOTICE'
 ```
 
-Compare all digests with the local build before executing anything. On the router, as the administrator:
+Compare all digests with the local build before executing anything. Merlin can preserve the workstation’s numeric account IDs from older archives. Check ownership before enabling the privileged startup script. On the router, as the administrator:
 
 ```sh
 cd /jffs/merlin-unifi
 umask 077
+chown 0:0 agent dhdmode services-start trial.sh LICENSE NOTICE SHA256SUMS
 chmod 700 agent dhdmode services-start
+chmod 600 trial.sh LICENSE NOTICE SHA256SUMS
 ./agent -check
 ```
 
