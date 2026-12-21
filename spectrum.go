@@ -70,7 +70,23 @@ func parseChannelStats(iface string, data []byte) (map[int]measurement, error) {
 
 type block struct{ channel, width, center int }
 
-// Decode primary position and block center from the driver's legal chanspecs.
+func decodeChanspec(iface string, spec uint16) (block, bool) {
+	if (iface == "eth5" && spec>>14 != 0) || (iface == "eth6" && spec>>14 != 3) {
+		return block{}, false
+	}
+	width := [8]int{2: 20, 3: 40, 4: 80, 5: 160}[spec>>11&7]
+	slot := int(spec >> 8 & 7)
+	if width == 0 || slot >= width/20 || iface == "eth5" && width > 40 {
+		return block{}, false
+	}
+	center := int(spec & 255)
+	channel := center - 2*(width/20-1) + 4*slot
+	if !channelBand(iface, channel) || !channelBand(iface, center) {
+		return block{}, false
+	}
+	return block{channel, width, channelFrequency(center)}, true
+}
+
 func channelPlan(iface, data string) ([]block, error) {
 	var plan []block
 	seen := map[[2]int]bool{}
@@ -83,26 +99,17 @@ func channelPlan(iface, data string) ([]block, error) {
 		if err != nil {
 			return nil, errors.New("invalid chanspec")
 		}
-		if (iface == "eth5" && spec>>14 != 0) || (iface == "eth6" && spec>>14 != 3) {
+		b, ok := decodeChanspec(iface, uint16(spec))
+		if !ok {
 			continue
 		}
-		width := map[uint64]int{2: 20, 3: 40, 4: 80, 5: 160}[(spec>>11)&7]
-		slot := int(spec >> 8 & 7)
-		if width == 0 || slot >= width/20 {
-			continue
-		}
-		center := int(spec & 255)
-		channel := center - 2*(width/20-1) + 4*slot
-		if !channelBand(iface, channel) || !channelBand(iface, center) {
-			continue
-		}
-		key := [2]int{channel, width}
+		key := [2]int{b.channel, b.width}
 		// UniFi uses one 40 MHz block per primary on overlapping 2.4 GHz channels.
-		if iface == "eth5" && width == 40 && (center > channel) != (channel <= 7) {
+		if iface == "eth5" && b.width == 40 && (b.center > channelFrequency(b.channel)) != (b.channel <= 7) {
 			continue
 		}
 		if !seen[key] {
-			plan = append(plan, block{channel, width, channelFrequency(center)})
+			plan = append(plan, b)
 			seen[key] = true
 		}
 	}

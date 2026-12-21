@@ -8,6 +8,14 @@ On the router, in the installation directory, run `./agent -survey` to take new 
 
 For controller requests, start the paired agent with `-allow-survey` or create `survey.enabled` in the installation directory before startup. A paired agent with this permission also accepts `SIGUSR1` for a full survey. Confirm the running executable with `readlink /proc/<pid>/exe` before using `kill -USR1 <pid>`. Remove the marker and restart the agent to revoke the permission.
 
+## Optional Environment reports
+
+Starting with the source after v0.1.0-alpha.1, the paired agent can also report nearby Wi-Fi broadcasts heard during the same passive visits. This is **off by default**. Use both `-allow-survey -report-environment`, or create both `survey.enabled` and `environment.enabled` before restarting the paired agent with the current startup hook. Remove `environment.enabled` and restart the agent to stop sending these observations. The standalone `-survey` command sends nothing to UniFi.
+
+This option shares visible network names, BSSIDs, channel, width and measured signal with the paired controller. It includes noise and signal-to-noise ratio when available. UniFi can retain this data. Check your site's privacy requirements first. The agent labels a mapped BSSID with its device MAC from `parents.json`. Keep that map current. The controller can flag an unmapped broadcast using your network name.
+
+The reader accepts only beacons received on the visited primary channel. It skips cached results, hidden names, the private mesh profile and invalid signal measurements. Each observation expires after 30 seconds and is sent at most once in a regular inform. The reader adds no extra channel visits. Short passive visits can miss beacons. The home channel uses continuous airtime measurements and is excluded from the visits. Check AirView's Environment view for recent observations attributed to this AP.
+
 ## What happens on the radios
 
 Each visit uses a 35 ms passive dwell on one driver-approved channel. Visits are spaced at least one second apart. No probes are sent. The home channel is already measured continuously. A survey checks the gateway, parent authorization, channels, client lists and both broadcasts before and after each visit. A change or missing fresh measurement stops the sweep. The agent requests a scan abort on timeout. A process lock keeps surveys and radio provisioning apart. The router can pause data briefly during each visit. A driver or kernel hang can still require local recovery.
