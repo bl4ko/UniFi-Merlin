@@ -26,6 +26,14 @@ jobs:
       - run: make test test-boot
       - run: GOOS=linux GOARCH=arm64 go vet ./...
       - run: make package ARM_CC=aarch64-linux-gnu-gcc
-      - run: cd build && shasum -a 256 -c SHA256SUMS
       - run: make package-mesh ARM_CC=aarch64-linux-gnu-gcc
-      - run: cd build && shasum -a 256 -c SHA256SUMS
+      - name: Verify the packaged files
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for archive in build/UniFi-Merlin-arm64.tar.gz build/UniFi-Merlin-mesh-arm64.tar.gz; do
+            dest="$tmp/${archive##*/}"
+            mkdir "$dest"
+            tar -xzf "$archive" -C "$dest"
+            (cd "$dest" && shasum -a 256 -c SHA256SUMS)
+          done
