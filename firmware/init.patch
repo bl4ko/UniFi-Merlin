@@ -1,0 +1,20 @@
+diff --git a/release/src/router/rc/init.c b/release/src/router/rc/init.c
+index 187619ef9..f8c4e15e5 100644
+--- a/release/src/router/rc/init.c
++++ b/release/src/router/rc/init.c
+@@ -20628,0 +20629,4 @@ void sync_boot_state()
++#ifdef RTAC86U
++#include "merlin-boot.h"
++#endif
++
+@@ -20769,0 +20774,10 @@ int init_main(int argc, char *argv[])
++#ifdef RTAC86U
++		if (!access("/jffs/merlin-unifi/mesh.json", R_OK) &&
++		    access("/tmp/merlin-mesh", F_OK) && errno == ENOENT) {
++			int result = merlin_recover_uplink();
++			if (result)
++				logmessage("UniFi-Merlin", result > 0 ?
++					"Restored ordinary repeater profile for startup" :
++					"Cannot verify the original repeater profile");
++		}
++#endif

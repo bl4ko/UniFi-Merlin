@@ -21,7 +21,10 @@ test:
 	test -z "$$(gofmt -l *.go)"
 	go vet ./...
 	go test -race -count=1 ./...
-	shellcheck services-start psta/*.sh
+	shellcheck services-start psta/*.sh firmware/*.sh
+	mkdir -p "$(OUT)"
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -o "$(OUT)/test-boot" firmware/test-boot.c
+	"$(OUT)/test-boot"
 	shellcheck -s busybox mesh/*.sh
 
 test-boot:
