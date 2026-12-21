@@ -13,6 +13,7 @@ controller
 psta.enabled
 manage.enabled
 manage-bss.enabled
+manage-limits.enabled
 survey.enabled
 mesh.json
 mesh.enabled

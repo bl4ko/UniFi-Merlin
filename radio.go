@@ -74,11 +74,11 @@ func (s session) checkPairing(metrics *telemetry, report map[string]any) error {
 		return errors.New("expected a paired GCM session")
 	}
 	fmt.Println("Pairing matches this router and controller. No inform sent.")
-	plan, err := s.plan(s.PowerDBM, true)
+	plan, err := s.plan(s.PowerDBM, radioControls{bss: true, limits: true})
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Pending supported settings with all broadcast controls enabled %d\n", len(plan))
+	fmt.Printf("Pending supported settings with all controls enabled %d\n", len(plan))
 	for _, c := range plan {
 		fmt.Printf("%s %s %d -> %d\n", c.iface, c.field, c.before, c.target)
 	}

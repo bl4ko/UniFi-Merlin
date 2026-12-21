@@ -25,7 +25,7 @@ func (c radioChange) allowed() error {
 		return errors.New("unsupported radio interface")
 	}
 	switch c.field {
-	case "closed", "ap_isolate", "proxy_arp", "wnm":
+	case "closed", "ap_isolate", "proxy_arp", "wnm", "bss_maxassoc":
 	case "channel", "txpwr1", "dtim":
 		if c.iface != "eth5" {
 			return errors.New("setting requires independent radio")
@@ -60,6 +60,8 @@ func (c radioChange) read() (int, error) {
 		return 0, err
 	}
 	switch c.field {
+	case "bss_maxassoc":
+		return readLimit(value)
 	case "wnm":
 		mask, _, _ := strings.Cut(value, ":")
 		if n, e := strconv.ParseUint(mask, 0, 32); e == nil {
@@ -97,6 +99,10 @@ func (c radioChange) write(target int) error {
 	args := []string{c.field, strconv.Itoa(target)}
 	attempts := 1
 	switch c.field {
+	case "bss_maxassoc":
+		if err := checkCapacity(c.iface, target); err != nil {
+			return err
+		}
 	case "channel":
 		args = []string{"csa", "0", "5", strconv.Itoa(target)}
 		attempts = 10
@@ -133,7 +139,7 @@ func wireSwitch(v string) string {
 
 type radioPlan []radioChange
 
-func (plan *radioPlan) add(iface, field string, target, previousPower int) error {
+func (plan *radioPlan) add(iface, field string, target, previous int) error {
 	c := radioChange{iface: iface, field: field, target: target}
 	old, err := c.read()
 	if err != nil {
@@ -141,6 +147,16 @@ func (plan *radioPlan) add(iface, field string, target, previousPower int) error
 	}
 	c.before = old
 	switch field {
+	case "bss_maxassoc":
+		if old != 64 && old != previous {
+			return errors.New("local association limit changed")
+		}
+		if target == releaseLimit {
+			c.target = 64
+		}
+		if err := checkCapacity(iface, c.target); err != nil {
+			return err
+		}
 	case "wnm":
 		if target != 0 && target != 1 {
 			return errors.New("invalid transition setting")
@@ -167,7 +183,7 @@ func (plan *radioPlan) add(iface, field string, target, previousPower int) error
 		} else {
 			return errors.New("invalid power cap")
 		}
-		if old != c.target && old != driverAuto && (previousPower < minPower || previousPower > maxPower || old != previousPower*4) {
+		if old != c.target && old != driverAuto && (previous < minPower || previous > maxPower || old != previous*4) {
 			return errors.New("local power setting changed")
 		}
 	case "dtim":
@@ -185,7 +201,7 @@ func (plan *radioPlan) add(iface, field string, target, previousPower int) error
 	return nil
 }
 
-func (s session) plan(previousPower int, manageBSS bool) (radioPlan, error) {
+func (s session) plan(previousPower int, controls radioControls) (radioPlan, error) {
 	if !s.GCM || !validKey(s.Key) {
 		return nil, errors.New("radio management requires a paired GCM session")
 	}
@@ -206,7 +222,7 @@ func (s session) plan(previousPower int, manageBSS bool) (radioPlan, error) {
 		for _, field := range []struct{ name, mode string }{
 			{"wnm", w.Transition}, {"ap_isolate", w.Isolation}, {"closed", w.Hidden}, {"proxy_arp", w.ProxyARP},
 		} {
-			if field.mode == "" || (!manageBSS && field.name != "wnm") {
+			if field.mode == "" || (!controls.bss && field.name != "wnm") {
 				continue
 			}
 			bit := 0
@@ -219,7 +235,12 @@ func (s session) plan(previousPower int, manageBSS bool) (radioPlan, error) {
 				return nil, err
 			}
 		}
-		if i == 0 && manageBSS && w.DTIM != 0 {
+		if controls.limits && (w.ClientLimit > 0 || w.ClientLimit == releaseLimit && s.AppliedLimits[i] > 0) {
+			if err := plan.add(iface, "bss_maxassoc", w.ClientLimit, s.AppliedLimits[i]); err != nil {
+				return nil, err
+			}
+		}
+		if i == 0 && controls.bss && w.DTIM != 0 {
 			if err := plan.add(iface, "dtim", w.DTIM, 0); err != nil {
 				return nil, err
 			}
@@ -289,20 +310,32 @@ func (plan radioPlan) commit(save func() error) error {
 	return nil
 }
 
-func (s session) provision(old session, path string, manageBSS bool) error {
+func (s *session) provision(old session, path string, controls radioControls) error {
 	lock, err := lockRadio()
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	plan, err := s.plan(old.PowerDBM, manageBSS)
+	plan, err := s.plan(old.PowerDBM, controls)
 	if err != nil {
 		return err
 	}
-	return plan.commit(func() error {
-		if old == s {
+	next := *s
+	if controls.limits {
+		for i, w := range s.WLAN {
+			if w.ID != "" && w.ClientLimit != 0 {
+				next.AppliedLimits[i] = max(w.ClientLimit, 0)
+			}
+		}
+	}
+	err = plan.commit(func() error {
+		if old == next {
 			return nil
 		}
-		return s.save(path)
+		return next.save(path)
 	})
+	if err == nil {
+		*s = next
+	}
+	return err
 }

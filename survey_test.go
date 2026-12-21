@@ -48,7 +48,7 @@ func radioFixture(t *testing.T) string {
 	t.Cleanup(func() { pingPath, surveyStats = oldPing, oldStats })
 	t.Setenv("OUTFILE", filepath.Join(dir, "calls"))
 	t.Setenv("PARENT", "02:00:00:00:00:01")
-	for _, k := range []string{"BUSY", "LOSS", "CLIENT", "HANG", "WRITEFAIL", "DRIFT", "BADREAD", "BADRESTORE", "DISCONNECT", "RADIO_MODE"} {
+	for _, k := range []string{"BUSY", "LOSS", "CLIENT", "HANG", "WRITEFAIL", "DRIFT", "BADREAD", "BADRESTORE", "DISCONNECT", "RADIO_MODE", "ASSOCIATED", "CAPACITY"} {
 		t.Setenv(k, "")
 	}
 	const nv = `#!/bin/sh
@@ -71,7 +71,9 @@ sta_info) echo 'state: AUTHENTICATED ASSOCIATED AUTHORIZED';;
 bss) echo up;;
 autho_sta_list)
     if test -n "$DISCONNECT" && test -f "$OUTFILE"; then echo changed; else echo "$CLIENT"; fi;;
-ap_isolate|closed|proxy_arp|dtim|wnm)
+maxassoc) echo "${CAPACITY:-64 (0x40)}";;
+assoclist) echo "$ASSOCIATED";;
+ap_isolate|closed|proxy_arp|dtim|wnm|bss_maxassoc)
     if test "${0##*/}" = wl && test "$3" = ap_isolate; then
         test "$#" -eq 3 || exit 2
         echo "${RADIO_MODE:-1}"
@@ -86,6 +88,7 @@ ap_isolate|closed|proxy_arp|dtim|wnm)
         if test "$WRITEFAIL" = "$3" && test "$4" = 1; then exit 1; fi
     elif test "$DRIFT" = "$3" && test -f "$OUTFILE"; then echo 1
     elif test -f "$file"; then cat "$file"
+    elif test "$3" = bss_maxassoc; then echo "64 (0x40)"
     elif test "$3" = dtim; then echo 3
     else echo 0; fi;;
 channel)

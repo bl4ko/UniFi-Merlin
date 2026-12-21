@@ -23,15 +23,16 @@ import (
 const factoryKey = "ba86f2bbe107c7c57eb5f2690775c712"
 
 type session struct {
-	Controller string
-	MAC        string
-	Key        string
-	GCM        bool
-	WLAN       [2]wlan
-	Channel    int
-	PowerDBM   int
-	Version    string
-	mesh       *meshPeer
+	Controller    string
+	MAC           string
+	Key           string
+	GCM           bool
+	WLAN          [2]wlan
+	Channel       int
+	PowerDBM      int
+	AppliedLimits [2]int
+	Version       string
+	mesh          *meshPeer
 }
 
 func validKey(key string) bool {
@@ -187,9 +188,10 @@ func main() {
 	remoteScan := flag.Bool("allow-survey", false, "accept authenticated requests for guarded passive surveys")
 	manage := flag.Bool("manage", false, "apply supported controller settings to the radios")
 	bss := flag.Bool("manage-bss", false, "also manage visibility, isolation, proxy ARP and 2.4 GHz DTIM (requires -manage)")
+	limits := flag.Bool("manage-limits", false, "apply per-broadcast admission limits (requires -manage)")
 	check := flag.Bool("check", false, "read local hardware and report readiness without contacting a controller")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: agent -survey | agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-mesh] [-allow-survey] [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
+		fmt.Fprintln(os.Stderr, "usage: agent -survey | agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-mesh] [-allow-survey] [-manage [-manage-bss] [-manage-limits]] CONTROLLER_IPV4 STATE_FILE")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -197,7 +199,7 @@ func main() {
 		log.Fatal("-mesh cannot be used with -check or -survey")
 	}
 	if *localScan {
-		if flag.NArg() != 0 || *manage || *bss || *remoteScan || *check {
+		if flag.NArg() != 0 || *manage || *bss || *limits || *remoteScan || *check {
 			log.Fatal("-survey must be used alone")
 		}
 		if err := localSurvey(); err != nil {
@@ -208,8 +210,8 @@ func main() {
 	if *remoteScan && *check {
 		log.Fatal("-allow-survey cannot be combined with -check")
 	}
-	if *bss && !*manage {
-		log.Fatal("-manage-bss requires -manage")
+	if (*bss || *limits) && !*manage {
+		log.Fatal("broadcast and limit controls require -manage")
 	}
 	if *check && flag.NArg() == 0 && !*manage {
 		if err := checkHardware(session{Key: factoryKey, MAC: nvram("lan_hwaddr")}, &telemetry{}); err != nil {
@@ -244,6 +246,7 @@ func main() {
 	} else if *check || !errors.Is(err, os.ErrNotExist) {
 		log.Fatal(err)
 	}
+	controls := radioControls{bss: *bss, limits: *limits}
 	var applied session
 	var lastApplied time.Time
 	scans := surveyController{enabled: *remoteScan}
@@ -288,6 +291,7 @@ func main() {
 	signal.Notify(scanSignal, syscall.SIGUSR1)
 	meshSignal := make(chan os.Signal, 1)
 	signal.Notify(meshSignal, syscall.SIGUSR2)
+	refresh := s.GCM && validKey(s.Key)
 	for {
 		select {
 		case <-meshSignal:
@@ -308,6 +312,9 @@ func main() {
 		if err == nil {
 			var next session
 			notifying := scans.decorate(state)
+			if refresh {
+				state["cfgversion"] = ""
+			}
 			next, err = s.exchange(state)
 			var request scanRequest
 			if errors.As(err, &request) {
@@ -316,6 +323,8 @@ func main() {
 				}
 			}
 			if err == nil {
+				refresh = false
+				err = s.mesh.reportAccepted(state)
 				if notifying {
 					scans.notification = nil
 				}
@@ -326,7 +335,7 @@ func main() {
 				scans.job = nil
 			}
 			if err == nil && *manage && scans.job == nil && s.GCM && validKey(s.Key) && (next != applied || time.Since(lastApplied) >= time.Minute) {
-				err = next.provision(s, path, *bss)
+				err = next.provision(s, path, controls)
 				if err == nil {
 					applied = next
 					lastApplied = time.Now()
@@ -342,9 +351,6 @@ func main() {
 					continue
 				}
 			}
-		}
-		if err == nil {
-			err = s.mesh.reportAccepted(state)
 		}
 		if err == nil && scans.job == nil {
 			err = s.mesh.launch(metrics.parents)
