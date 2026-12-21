@@ -1,0 +1,11 @@
+# Security
+
+Run only on a trusted management network. The agent runs with router privileges and sends station MAC addresses, SSIDs, link statistics and device information to the configured private IPv4 address on TCP 8080. It does not need a UniFi administrator password or API key. It ignores controller redirects and does not execute arbitrary controller commands.
+
+Initial adoption uses UniFi's publicly known bootstrap value. It cannot authenticate the first controller. Isolate that exchange from untrusted hosts and verify the device MAC and controller before enabling changes. The transport is HTTP with encrypted UniFi inform messages. After pairing, radio writes require AES-GCM and explicit local opt-in. The agent rejects a switch back to CBC once GCM is negotiated. These checks do not protect against a compromised controller.
+
+The controller can send sensitive configuration in an inform reply. The agent stores the pairing key, device identity, controller endpoint, matching WLAN identifiers and selected settings. Keep the installation directory private (0700), the pairing file private (0600), and router backups protected. Never post pairing data, raw inform messages, WLAN keys, logs containing MAC addresses or network inventories in issues.
+
+The PSTA helper accesses a model-specific driver ABI. Do not remove its compatibility checks. Keep a recovery path available before trying it. Never test a radio change across your only remote connection without a working rollback.
+
+Use GitHub's private vulnerability reporting on this repository for security issues. Include the affected commit, router model, firmware family, and a description without secrets.

@@ -1,0 +1,140 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func wl(iface string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	b, err := exec.CommandContext(ctx, "wl", append([]string{"-i", iface}, args...)...).Output()
+	if err != nil {
+		return "", fmt.Errorf("wl %s %s: %w", iface, args[0], err)
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+func channelWidth(status string) (width, center int) {
+	for _, line := range strings.Split(status, "\n") {
+		var band string
+		if _, err := fmt.Sscanf(strings.TrimSpace(line), "Chanspec: %s channel %d %dMHz", &band, &center, &width); err == nil {
+			return width, center
+		}
+	}
+	return 0, 0
+}
+
+func stationInfo(info string) map[string]any {
+	s := map[string]any{}
+	var authorized bool
+	for _, line := range strings.Split(info, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "in network ") {
+			var seconds int
+			if _, err := fmt.Sscanf(line, "in network %d seconds", &seconds); err == nil {
+				s["uptime"] = seconds
+			}
+			continue
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		if strings.HasPrefix(k, "flags ") {
+			flags := " " + strings.TrimSpace(v) + " "
+			switch {
+			case strings.Contains(flags, " VHT_CAP "):
+				s["is_11ac"], s["radio_proto"] = true, "ac"
+			case strings.Contains(flags, " N_CAP "):
+				s["is_11n"], s["radio_proto"] = true, "n"
+			}
+			continue
+		}
+		if k == "state" {
+			authorized = strings.TrimSpace(v) == "AUTHENTICATED ASSOCIATED AUTHORIZED"
+			continue
+		}
+		key := stationFields[k]
+		f := strings.Fields(v)
+		if key != "" && len(f) > 0 {
+			if value, err := strconv.ParseUint(f[0], 10, 64); err == nil {
+				s[key] = value
+			}
+		}
+	}
+	if !authorized {
+		return nil
+	}
+	if sent, ok := s["wifi_tx_success"].(uint64); ok {
+		retries, hasRetries := s["tx_retries"].(uint64)
+		failed, hasFailed := s["wifi_tx_dropped"].(uint64)
+		if hasRetries && hasFailed {
+			s["tx_combined_retries"], s["tx_total"] = retries, sent+failed
+			s["wifi_tx_attempts"] = sent + retries
+			if tries := sent + retries + failed; tries > 0 {
+				s["wifi_tx_retries_percentage"] = 100 * float64(retries) / float64(tries)
+			}
+		}
+	}
+	s["active"] = true
+	s["authorized"] = true
+	return s
+}
+
+var stationFields = map[string]string{
+	"tx total bytes": "tx_bytes", "rx data bytes": "rx_bytes",
+	"tx total pkts": "tx_packets", "rx data pkts": "rx_packets",
+	"rate of last tx pkt": "tx_rate", "rate of last rx pkt": "rx_rate",
+	"tx total pkts sent": "wifi_tx_success", "tx pkts retry exhausted": "wifi_tx_dropped",
+	"rx total pkts retried": "rx_retries", "tx pkts retries": "tx_retries", "tx failures": "tx_failed",
+}
+
+func (s session) stations(iface, band string, channel any) ([]map[string]any, error) {
+	list, err := wl(iface, "autho_sta_list")
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]map[string]any, 0)
+	if list == "" {
+		return rows, nil
+	}
+	noiseText, err := wl(iface, "noise")
+	if err != nil {
+		return nil, err
+	}
+	noise, err := strconv.Atoi(noiseText)
+	if err != nil {
+		return nil, err
+	}
+	for _, addr := range strings.Fields(list) {
+		mac, err := net.ParseMAC(addr)
+		if err != nil || len(mac) != 6 {
+			return nil, fmt.Errorf("unexpected station list for %s", iface)
+		}
+		info, err := wl(iface, "sta_info", mac.String())
+		if err != nil {
+			log.Print(err)
+			continue
+		}
+		row := stationInfo(info)
+		if row == nil {
+			continue
+		}
+		row["mac"], row["ap_mac"], row["channel"], row["radio"] = mac.String(), s.MAC, channel, band
+		signalText, err := wl(iface, "rssi", mac.String())
+		if err != nil {
+			log.Print(err)
+		} else if signal, err := strconv.Atoi(signalText); err == nil && signal < 0 && signal > noise {
+			row["signal"], row["noise"], row["rssi"] = signal, noise, signal-noise
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}

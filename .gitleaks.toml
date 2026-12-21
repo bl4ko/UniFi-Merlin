@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Published openUF factory bootstrap value only"
+condition = "AND"
+paths = ['''^main\.go$''']
+regexes = ['''^ba86f2bbe107c7c57eb5f2690775c712$''']
