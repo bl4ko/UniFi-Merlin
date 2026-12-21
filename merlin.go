@@ -200,8 +200,9 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 }
 
 type wlan struct {
-	SSID, ID, Transition, Hidden, Isolation, ProxyARP string
-	DTIM, ClientLimit                                 int
+	SSID, ID, Transition, Hidden, Isolation, ProxyARP, QBSS string
+	Review                                                  featureReview
+	DTIM, ClientLimit                                       int
 }
 
 func currentChannel(output string) int {
@@ -233,6 +234,7 @@ func parseSettings(cfg, ssidFilter string) ([2]wlan, int, int) {
 		}
 		switch parts[0] + "." + parts[2] {
 		case "wireless.parent", "wireless.ssid", "wireless.hide_ssid", "wireless.l2_isolation", "wireless.dtim_period", "aaa.proxy_arp", "aaa.id", "aaa.bss_transition",
+			"wireless.qbssload", "wireless.uapsd", "aaa.pmf.status", "aaa.pmf.mode", "aaa.11k.status", "aaa.ft.status",
 			"stamgr.radio", "stamgr.loadbalance.status", "stamgr.loadbalance.maxsta",
 			"radio.phyname", "radio.mode", "radio.channel", "radio.ieee_mode", "radio.txpower", "radio.txpower_mode":
 			if _, duplicate := fields[name]; duplicate {
@@ -268,6 +270,7 @@ func parseSettings(cfg, ssidFilter string) ([2]wlan, int, int) {
 				dtim = 0
 			}
 			out[i] = wlan{
+				Review: requestedFeatures(fields, n), QBSS: wireSwitch(fields[prefix+"qbssload"]),
 				ClientLimit: controllerLimit(fields, i), DTIM: int(dtim), ProxyARP: wireSwitch(fields["aaa."+n+".proxy_arp"]),
 				SSID: ssid, ID: id, Transition: wireSwitch(fields["aaa."+n+".bss_transition"]),
 				Hidden: wireSwitch(fields[prefix+"hide_ssid"]), Isolation: wireSwitch(fields[prefix+"l2_isolation"]),

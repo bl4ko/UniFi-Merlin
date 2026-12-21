@@ -187,7 +187,7 @@ func main() {
 	localScan := flag.Bool("survey", false, "run one guarded passive survey locally without sending an inform")
 	remoteScan := flag.Bool("allow-survey", false, "accept authenticated requests for guarded passive surveys")
 	manage := flag.Bool("manage", false, "apply supported controller settings to the radios")
-	bss := flag.Bool("manage-bss", false, "also manage visibility, isolation, proxy ARP and 2.4 GHz DTIM (requires -manage)")
+	bss := flag.Bool("manage-bss", false, "also manage visibility, isolation, proxy ARP, BSS load and 2.4 GHz DTIM (requires -manage)")
 	limits := flag.Bool("manage-limits", false, "apply per-broadcast admission limits (requires -manage)")
 	check := flag.Bool("check", false, "read local hardware and report readiness without contacting a controller")
 	flag.Usage = func() {

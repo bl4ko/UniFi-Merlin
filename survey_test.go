@@ -73,7 +73,11 @@ autho_sta_list)
     if test -n "$DISCONNECT" && test -f "$OUTFILE"; then echo changed; else echo "$CLIENT"; fi;;
 maxassoc) echo "${CAPACITY:-64 (0x40)}";;
 assoclist) echo "$ASSOCIATED";;
-ap_isolate|closed|proxy_arp|dtim|wnm|bss_maxassoc)
+wme_apsd) echo 1;;
+mfp) echo 1;;
+rrm) echo "0x30  Beacon_Passive Beacon_Active";;
+fbt) exit 211;;
+ap_isolate|closed|proxy_arp|dtim|wnm|bss_maxassoc|bssload)
     if test "${0##*/}" = wl && test "$3" = ap_isolate; then
         test "$#" -eq 3 || exit 2
         echo "${RADIO_MODE:-1}"
