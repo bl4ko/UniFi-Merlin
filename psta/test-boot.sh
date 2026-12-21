@@ -32,6 +32,8 @@ case "${0##*/}" in
  service) test "$1" = restart_wireless; touch /mock/restored;;
  dhdmode)
  case "$1" in
+ wl) shift; exec /mock/wl "$@";;
+ version) exec /mock/dhd -i eth6 version;;
  trial) echo 1 >/mock/host;;
  restore) echo 0 >/mock/host;;
  status) v=$(cat /mock/host); echo "wet=$((1-v)) psta=$v";;
@@ -46,8 +48,13 @@ case "${0##*/}" in
  bssid) echo 02:00:00:00:00:01;;
  wsec) if test "$2" = eth5; then echo 68; else echo 4; fi;;
  wpa_auth) echo WPA2-PSK;;
- sta_info) echo 'state: AUTHENTICATED ASSOCIATED AUTHORIZED';;
- autho_sta_list|down|up|join) :;;
+ sta_info) echo 'state: AUTHENTICATED ASSOCIATED AUTHORIZED'; echo 'rx ucast pkts: 9';;
+ autho_sta_list)
+    if test "$2" = wl1.1 && test -f /mock/client; then
+        if test -f /mock/polls; then echo 02:00:00:00:00:33; else echo 02:00:00:00:00:22; fi
+        echo sample >>/mock/polls
+    fi;;
+ down|up|join) :;;
  *) exit 2;;
  esac;;
 esac
@@ -79,10 +86,18 @@ test "$(cat /mock/mode)" = 1
 test "$(grep -c ^agent /mock/events)" = 1
 sh trial.sh health
 echo 'Startup, mode activation, health and duplicate start passed'
-touch /mock/loss
+case "${FAULT:-gateway}" in
+    gateway) touch /mock/loss ;;
+    client) touch /mock/client ;;
+    *) exit 2 ;;
+esac
 wait_for /mock/restored
 test ! -e psta.enabled
 test "$(cat /mock/host)" = 0
 test "$(cat /mock/mode)" = 0
 test "$(grep -c 'Restoring' /mock/events)" = 1
-echo 'Simulated connectivity failure restored both layers and disabled next start'
+if test "${FAULT:-gateway}" = client; then
+    test "$(wc -l </mock/polls)" -eq 4
+    grep -q 'Client proxy authorization failed' /mock/events
+fi
+echo "Simulated ${FAULT:-gateway} failure restored both layers and disabled next start"

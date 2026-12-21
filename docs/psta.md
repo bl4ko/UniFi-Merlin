@@ -38,7 +38,7 @@ Only after verifying these checks, run `touch /tmp/psta-trial/approved`. The scr
 
 ## Recovery
 
-At boot the hook waits for a working Merlin uplink. Three healthy samples retain PSTA. The startup recovery deadline is 90 seconds after arming. After activation, three consecutive failed checks about 30 seconds apart disable PSTA and request a wireless restart. These checks cover driver state, the radio security settings, parent authorization, recovery monitor and gateway. They cannot detect every client or application failure.
+At boot the hook waits for a working Merlin uplink. Three healthy samples retain PSTA. The startup recovery deadline is 90 seconds after arming. After activation, three consecutive failed checks about 30 seconds apart disable PSTA and request a wireless restart. These checks cover driver state, radio security, parent authorization, recovery monitor and gateway. The guard also restores WET when the same authorized client has sent unicast traffic but lacks an authorized upstream proxy for three consecutive successful checks. A departing client clears its own failure history. Wireless status calls have a five-second process alarm to avoid blocking recovery on a stalled driver query. Upgrade `trial.sh` and `dhdmode` together. They cannot detect every client or application failure.
 
 A healthy gateway can coexist with a stalled client proxy. Run the [paired check](install.md#2-pair-in-the-foreground) during client traffic and repeat it across several minutes. An upstream station reporting only `AUTHENTICATED ASSOCIATED` is missing `AUTHORIZED`. Check bidirectional unicast counters. Repeated short client associations and a zero-byte proxy are signs of a broken path even when the AP itself remains online.
 
