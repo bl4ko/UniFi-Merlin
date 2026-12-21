@@ -1,5 +1,6 @@
 #include <linux/sockios.h>
 #include <net/if.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -51,8 +52,22 @@ static int switch_mode(int fd, bool proxy) {
 }
 
 int main(int argc, char **argv) {
+    /* Merlin 386 has no timeout applet. Keep the deadline across exec. */
+    if (signal(SIGALRM, SIG_DFL) == SIG_ERR)
+        return 1;
+    alarm(5);
+    if (argc >= 3 && !strcmp(argv[1], "wl")) {
+        execv("/usr/sbin/wl", argv + 1);
+        perror("wl");
+        return 1;
+    }
     if (argc != 2)
         return 2;
+    if (!strcmp(argv[1], "version")) {
+        execl("/usr/sbin/dhd", "dhd", "-i", "eth6", "version", (char *)NULL);
+        perror("dhd");
+        return 1;
+    }
     bool proxy = !strcmp(argv[1], "trial");
     bool read_only = !strcmp(argv[1], "status");
     if (!proxy && !read_only && strcmp(argv[1], "restore"))

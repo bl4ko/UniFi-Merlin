@@ -15,7 +15,9 @@ test:
 	shellcheck services-start psta/*.sh
 
 test-boot:
-	docker run --rm --network none -v "$(CURDIR):/src:ro" -i $(ALPINE) sh -s < psta/test-boot.sh
+	for fault in gateway client; do \
+		docker run --rm --network none -e FAULT=$$fault -v "$(CURDIR):/src:ro" -i $(ALPINE) sh -s < psta/test-boot.sh || exit 1; \
+	done
 
 package: all
 	cp services-start psta/trial.sh LICENSE NOTICE "$(OUT)/"
