@@ -138,7 +138,13 @@ bridge_ok(){
     grep -Eq "VID:[[:space:]]+$vlan([[:space:]]|$)" /proc/net/vlan/umesh-data
     test "$(cat /proc/sys/net/ipv4/conf/eth6/arp_ignore)" = 8
     test "$(cat /proc/sys/net/ipv6/conf/eth6/disable_ipv6)" = 1
-    grep -q '^State:[[:space:]]*[RSD]' "/proc/$(pidof psta_monitor)/status"
+    monitor=$(cat monitor.pid)
+    test "$monitor" = "$(pidof psta_monitor)"
+    if test -e parents; then
+        grep -q '^State:[[:space:]]*T' "/proc/$monitor/status"
+    else
+        grep -q '^State:[[:space:]]*[RSD]' "/proc/$monitor/status"
+    fi
 }
 
 health(){
@@ -344,7 +350,8 @@ verify_path(){
     done
     ping -c1 -W1 "$gateway" >/dev/null
     echo "$(stamp) gateway reachable over tagged bridge"
-    kill -CONT "$(cat monitor.pid)"
+    # The stock monitor removes the LAN address on the first missed association.
+    if test ! -f parents; then kill -CONT "$(cat monitor.pid)"; fi
     for _ in 1 2 3 4 5; do
         if sh mesh.sh health; then break; fi
         sleep 1
@@ -389,6 +396,10 @@ supervise(){
     failures=0
     changed=0
     while test -e armed; do
+        if ! kill -0 "$(cat timer.pid)" 2>/dev/null; then
+            restore
+            return
+        fi
         if test -f stop || { test ! -f active && test "$(stamp)" -ge "$deadline"; }; then
             restore
             return
@@ -429,7 +440,7 @@ supervise(){
                 logger -t merlin-mesh "Four-address mesh uplink active"
             fi
         fi
-        sleep 10
+        if test -f parents && test "$failures" -gt 0; then sleep 2; else sleep 10; fi
     done
 }
 
@@ -440,10 +451,26 @@ fi
 case "${1:-}" in
     run) switch_link ;;
     change) test -f parents; change_parent ;;
+    supervise)
+        test -f parents
+        test -e armed
+        echo "$$" >supervisor.pid
+        supervise
+        ;;
     timer)
         trap restore EXIT
         trap 'exit 1' INT TERM
-        supervise
+        if test -f parents; then
+            sh mesh.sh supervise &
+            supervisor=$!
+            if ! wait "$supervisor"; then echo 'Mesh supervisor stopped unexpectedly'; fi
+            if test -f armed; then
+                stop_worker
+                restore
+            fi
+        else
+            supervise
+        fi
         trap - EXIT
         ;;
     health) health ;;

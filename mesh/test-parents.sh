@@ -17,7 +17,7 @@ cat >bin/mock <<'DRIVER'
 set -eu
 fault=$(cat fault)
 case "${0##*/}" in
-    pidof) if test "$1" = nas; then echo 124; else echo 123; fi; exit 0;;
+    pidof) if test "$1" = nas; then echo 124; else cat monitor.pid; fi; exit 0;;
     dhdmode)
         if test "$1" = wl; then
             case "$4" in
@@ -82,7 +82,11 @@ case "${0##*/}" in
         fi
         exit 0;;
     sleep)
-        if test "$PPID" = "$(cat timer.pid)"; then
+        if test "$PPID" = "$(cat supervisor.pid)"; then
+            if test "$fault" = supervisor && test "$1" = 10; then
+                kill -KILL "$PPID"
+                exit 0
+            fi
             t=$(cat /proc/uptime)
             test "$t" -lt 400
             echo "$((t+$1))" >/proc/clock
@@ -107,7 +111,9 @@ cd tmp/merlin-mesh
 echo "$monitor" >monitor.pid
 echo 192.0.2.2 >address
 echo '02:00:00:00:00:01 36 02:00:00:00:00:02 44' >parents
-for case_name in manual automatic lost wrong-channel prohibited weak four arp busy filter wrong-parent-report no-inform cooldown; do
+for case_name in manual automatic lost wrong-channel prohibited weak four arp busy filter wrong-parent-report no-inform cooldown supervisor; do
+    kill -STOP "$monitor"
+    echo "State: T" >"$root/proc/$monitor/status"
     rm -f lease-stalled retried service restored host-restored down change changed changing stop operations trial.log kept
     rm -rf recovering "$root/sys/class/net/br0/brif/eth6" "$root/sys/class/net/umesh-test"
     mkdir -p "$root/sys/class/net/br0/brif/umesh-data" "$root/sys/class/net/umesh-data/lower_eth6"
@@ -121,11 +127,12 @@ for case_name in manual automatic lost wrong-channel prohibited weak four arp bu
     touch armed active candidate switching four "$root/jffs/merlin-unifi/mesh.enabled"
     case "$case_name" in
         lost) echo 00:00:00:00:00:00 >connected;;
-        automatic|cooldown) :;;
+        automatic|cooldown|supervisor) :;;
         *) touch change;;
     esac
     PATH=/bin:/usr/sbin:/usr/bin chroot "$root" /bin/sh -c 'cd /tmp/merlin-mesh; echo $$ >timer.pid; exec /bin/sh mesh.sh timer'
     test -f restored
+    grep -Eq '^State:[[:space:]]*[RSD]' "/proc/$monitor/status"
     test ! -f armed
     test ! -f "$root/jffs/merlin-unifi/mesh.enabled"
     case "$case_name" in

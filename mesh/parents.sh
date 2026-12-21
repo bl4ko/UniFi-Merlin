@@ -27,11 +27,10 @@ change_parent(){
     echo "$target" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$'
     echo "$next_ch" | grep -Eq '^[0-9]{2,3}$'
     wl chanspecs | grep -Eq "^${next_ch}[[:space:]]"
-    monitor=$(cat monitor.pid)
-    test "$(cat "/proc/$monitor/comm")" = psta_monitor
+    test "$(cat "/proc/$(cat monitor.pid)/comm")" = psta_monitor
     test "$(readlink "/proc/$(pidof nas)/exe")" = /usr/sbin/nas
+    echo "$(stamp) validated standby channel $next_ch"
     touch changing
-    kill -STOP "$monitor"
     brctl delif br0 umesh-data
     ip link delete umesh-data
     isolated
@@ -42,11 +41,13 @@ change_parent(){
     elif test "$current" != "$target" || ! authorized "$target"; then
         nvram get wl1_ssid | ./mesh-radio join "$target" "$next_ch"
     fi
+    echo "$(stamp) waiting for the replacement parent"
     wait_for_parent "$target"
     wl channel | grep -Eq "^current mac channel[[:space:]]+$next_ch$"
     signal=$(wl rssi)
     test "$signal" -ge -78
     test "$signal" -lt 0
+    echo "$(stamp) replacement authorized at $signal dBm"
     test ! -f stop
     ./mesh-radio four "$target"
     echo "$target" >next-peer
