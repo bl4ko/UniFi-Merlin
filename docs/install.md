@@ -24,7 +24,8 @@ ssh "$ROUTER" 'umask 077; mkdir /jffs/merlin-unifi && cd /jffs/merlin-unifi && t
 tar -xOzf "build/$bundle" SHA256SUMS
 ssh "$ROUTER" 'cd /jffs/merlin-unifi || exit 1
 openssl dgst -sha256 agent dhdmode services-start trial.sh LICENSE NOTICE
-if test -f mesh.sh; then openssl dgst -sha256 mesh-profile mesh-radio mesh.sh; fi'
+if test -f mesh.sh; then openssl dgst -sha256 mesh-profile mesh-radio mesh.sh; fi
+if test -f parents.sh; then openssl dgst -sha256 parents.sh; fi'
 ```
 
 Compare each digest with the archive’s manifest before executing anything. Older archives can preserve the builder’s numeric account IDs. As the router administrator, check ownership and permissions before enabling the startup script.
@@ -39,6 +40,7 @@ if test -f mesh.sh; then
     chown 0:0 mesh.sh mesh-profile mesh-radio
     chmod 700 mesh.sh mesh-profile mesh-radio
 fi
+if test -f parents.sh; then chown 0:0 parents.sh && chmod 700 parents.sh; fi
 ./agent -check
 ```
 

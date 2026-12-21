@@ -19,11 +19,13 @@ The initial implementation was tested with a simulated router against UniFi Netw
 
 The [mesh pilot](mesh.md) used the controller-provisioned 5 GHz mesh profile, Broadcom DWDS and a single tagged VLAN. Two synthetic MACs each received three ARP replies. An independent LAN observation matched the Ethernet and ARP sender addresses for both test identities and two real clients. Both clients exchanged unicast data. Network reported `uplink.is_mesh_v3=true` and the correct parent. The U7 parent’s separate downlink list stayed empty. The ASUS reported an active DWDS station even though the physical interface’s `wds_type` was 0.
 
+The optional backup path has been tested in an isolated BusyBox simulation for lost association, gateway failure, controller reports from the wrong parent, prohibited channels, low signal, missing four-address support, VLAN probes and recovery. Hardware failover remains unverified.
+
 ## Limitations and future work
 
 | Area | What is missing |
 | --- | --- |
-| Native mesh | Automatic parent selection, multi-hop links, wired failover and a hardware reboot test. Disconnect the mesh before attaching Ethernet. |
+| Native mesh | Dynamic parent discovery, multi-hop links, wired failover and a hardware reboot test. Disconnect the mesh before attaching Ethernet. |
 | AirView | Raw spectral data and non-Wi-Fi signal classification are unavailable. Some controller versions disable scan buttons for a wireless uplink. |
 | Multiple networks | Only the configured tagged client VLAN reaches the bridge. Additional networks need separate bridges and isolation tests. |
 | SSID or key changes | Transactional rotation of the shared client and uplink credentials with independent recovery. |

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -18,9 +20,10 @@ import (
 const meshRuntime = "/tmp/merlin-mesh"
 
 type meshPeer struct {
-	BSSID     string `json:"bssid"`
-	Parent    string `json:"parent"`
-	VLAN      int    `json:"vlan"`
+	meshTarget
+	Backup    *meshTarget `json:"backup"`
+	VLAN      int         `json:"vlan"`
+	lastPeer  string
 	dir       string
 	action    string
 	profile   string
@@ -34,26 +37,73 @@ func validUnicast(s string) bool {
 	return err == nil && len(a) == 6 && a[0]&1 == 0 && a.String() == s && s != "00:00:00:00:00:00"
 }
 
+type meshTarget struct {
+	Parent  string `json:"parent"`
+	BSSID   string `json:"bssid"`
+	Channel int    `json:"channel"`
+}
+
+func (p meshTarget) check(parents map[string]string) error {
+	if !validUnicast(p.Parent) || !validUnicast(p.BSSID) || p.Parent == p.BSSID {
+		return errors.New("invalid mesh parent")
+	}
+	if _, found := parents[p.BSSID]; found {
+		return errors.New("mesh BSSID must be separate from ordinary uplinks")
+	}
+	for addr, parent := range parents {
+		if validUnicast(addr) && parent == p.Parent {
+			return nil
+		}
+	}
+	return errors.New("mesh parent missing from normal uplink map")
+}
+
+func (m *meshPeer) matches(bssid string) bool {
+	return bssid == m.BSSID || m.Backup != nil && bssid == m.Backup.BSSID
+}
+
+func (m *meshPeer) endpoints(parents map[string]string, link surveyLink) (meshTarget, *meshTarget, error) {
+	primary, other := m.meshTarget, m.Backup
+	if other != nil && parents[link.parent] == other.Parent {
+		primary, other = *other, &m.meshTarget
+	}
+	if m.matches(link.parent) || parents[link.parent] != primary.Parent || primary.Channel != 0 && primary.Channel != link.home[1] {
+		return meshTarget{}, nil, errors.New("unexpected primary uplink or channel for mesh activation")
+	}
+	return primary, other, nil
+}
+
 func loadMesh(dir string, parents map[string]string) (*meshPeer, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "mesh.json"))
 	if err != nil {
 		return nil, err
 	}
 	var m meshPeer
-	if json.Unmarshal(data, &m) != nil || !validUnicast(m.Parent) || !validUnicast(m.BSSID) || m.Parent == m.BSSID || m.VLAN < 1 || m.VLAN > 4094 {
-		return nil, errors.New("invalid mesh parent or client VLAN")
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&m) != nil || decoder.Decode(new(any)) != io.EOF || m.VLAN < 1 || m.VLAN > 4094 {
+		return nil, errors.New("invalid mesh settings or client VLAN")
 	}
-	known := false
-	for bssid, parent := range parents {
-		if bssid == m.BSSID && parent != m.Parent {
-			return nil, errors.New("conflicting mesh parent mapping")
-		}
-		if validUnicast(bssid) && bssid != m.BSSID && parent == m.Parent {
-			known = true
-		}
+	if err := m.check(parents); err != nil {
+		return nil, err
 	}
-	if !known {
-		return nil, errors.New("mesh parent missing from normal uplink map")
+	if b := m.Backup; b != nil {
+		if err := b.check(parents); err != nil {
+			return nil, err
+		}
+		if b.Parent == m.Parent || b.BSSID == m.BSSID || b.BSSID == m.Parent || b.Parent == m.BSSID {
+			return nil, errors.New("mesh parents and radio addresses must be distinct")
+		}
+		for _, channel := range []int{m.Channel, b.Channel} {
+			switch channel {
+			case 36, 40, 44, 48, 149, 153, 157, 161, 165:
+			default:
+				return nil, errors.New("mesh failover needs two pinned non-DFS channels")
+			}
+		}
+		parents[b.BSSID] = b.Parent
+	} else if m.Channel != 0 {
+		return nil, errors.New("mesh channel pins require a backup parent")
 	}
 	parents[m.BSSID] = m.Parent
 	m.dir = dir
@@ -69,7 +119,7 @@ func meshSSID(s string) bool {
 	return err == nil
 }
 
-func meshCredentials(system, parent string) (string, error) {
+func (m *meshPeer) credentials(system string) (string, error) {
 	values := map[string]string{}
 	invalid := errors.New("missing or unsupported UniFi mesh profile")
 	for _, line := range strings.Split(system, "\n") {
@@ -78,7 +128,7 @@ func meshCredentials(system, parent string) (string, error) {
 			continue
 		}
 		switch name {
-		case "mesh.status", "mesh.version", "mesh.essid", "mesh.psk", "mesh.serial1", "connectivity.status":
+		case "mesh.status", "mesh.version", "mesh.essid", "mesh.psk", "mesh.serial1", "mesh.serial2", "connectivity.status":
 			if _, dup := values[name]; dup {
 				return "", invalid
 			}
@@ -94,8 +144,11 @@ func meshCredentials(system, parent string) (string, error) {
 	if !meshSSID(values["mesh.essid"]) {
 		return "", errors.New("unexpected controller mesh SSID format")
 	}
-	if preferred := values["mesh.serial1"]; preferred != "" && !strings.EqualFold(preferred, parent) {
+	if preferred := values["mesh.serial1"]; preferred != "" && !strings.EqualFold(preferred, m.Parent) {
 		return "", errors.New("controller prefers a different mesh parent")
+	}
+	if backup := values["mesh.serial2"]; m.Backup != nil && backup != "" && !strings.EqualFold(backup, m.Backup.Parent) {
+		return "", errors.New("controller specifies a different backup parent")
 	}
 	key := values["mesh.psk"]
 	if len(key) < 8 || len(key) > 63 || strings.Trim(key, "*") == "" {
@@ -140,12 +193,17 @@ func (m *meshPeer) launch(parents map[string]string) error {
 	if err != nil {
 		return err
 	}
-	if parents[link.parent] != m.Parent || link.parent == m.BSSID {
-		return errors.New("unexpected primary uplink for mesh activation")
+	primary, other, err := m.endpoints(parents, link)
+	if err != nil {
+		return err
+	}
+	args := []string{"./mesh.sh", m.action, primary.BSSID, strconv.Itoa(m.VLAN), link.parent, strconv.Itoa(link.home[1])}
+	if other != nil {
+		args = append(args, other.BSSID, strconv.Itoa(other.Channel))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/bin/sh", "./mesh.sh", m.action, m.BSSID, strconv.Itoa(m.VLAN), link.parent, strconv.Itoa(link.home[1]))
+	cmd := exec.CommandContext(ctx, "/bin/sh", args...)
 	cmd.Dir = m.dir
 	cmd.Stdin = strings.NewReader(m.profile)
 	if err := cmd.Run(); err != nil {
@@ -218,14 +276,29 @@ func (m *meshPeer) observeClients(state map[string]any) {
 }
 
 func (m *meshPeer) reportAccepted(state map[string]any) error {
-	if m == nil || state["uplink_bssid"] != m.BSSID || state["uplink"] != "eth6" {
+	if m == nil {
 		return nil
 	}
-	m.observeClients(state)
-	return writeMeshHeartbeat(meshRuntime, state, m.observed)
+	return m.recordReport(meshRuntime, state)
 }
 
-func writeMeshHeartbeat(dir string, state map[string]any, traffic bool) error {
+func (m *meshPeer) recordReport(dir string, state map[string]any) error {
+	bssid, _ := state["uplink_bssid"].(string)
+	if state["uplink"] != "eth6" || bssid == "" || !m.matches(bssid) {
+		m.traffic, m.observed, m.lastPeer = nil, false, ""
+		return nil
+	}
+	if m.lastPeer != bssid {
+		m.traffic, m.observed, m.lastPeer = nil, false, bssid
+	}
+	m.observeClients(state)
+	if m.Backup == nil {
+		bssid = ""
+	}
+	return writeMeshHeartbeat(dir, state, m.observed, bssid)
+}
+
+func writeMeshHeartbeat(dir string, state map[string]any, traffic bool, bssid string) error {
 	st, err := os.Lstat(dir)
 	if err != nil {
 		return err
@@ -242,7 +315,12 @@ func writeMeshHeartbeat(dir string, state map[string]any, traffic bool) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, writeErr := fmt.Fprintln(f, now, traffic)
+	var writeErr error
+	if bssid == "" {
+		_, writeErr = fmt.Fprintln(f, now, traffic)
+	} else {
+		_, writeErr = fmt.Fprintln(f, now, traffic, bssid)
+	}
 	if err := errors.Join(writeErr, f.Close()); err != nil {
 		return err
 	}

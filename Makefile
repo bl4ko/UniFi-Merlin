@@ -25,7 +25,7 @@ test:
 	mkdir -p "$(OUT)"
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -o "$(OUT)/test-boot" firmware/test-boot.c
 	"$(OUT)/test-boot"
-	shellcheck -s busybox mesh/*.sh
+	cd mesh && shellcheck -x -a -s busybox ./*.sh
 
 test-boot:
 	docker run --rm --network none -v "$(CURDIR):/src:ro" -i $(ALPINE) sh -s < mesh/test-guard.sh
@@ -38,9 +38,9 @@ mesh-tools:
 	$(ARM_CC) -static -Os -s -Wall -Wextra -Werror -o "$(OUT)/mesh-radio" mesh/radio.c
 	docker run --rm --platform linux/amd64 --network none --user root \
 		-v "$(CURDIR)/mesh:/code:ro" -w /tmp $(TOOLCHAIN) sh /code/compile-profile.sh > "$(OUT)/mesh-profile"
-	cp mesh/mesh.sh "$(OUT)/"
+	cp mesh/mesh.sh mesh/parents.sh "$(OUT)/"
 
-package-mesh: BINARIES += mesh-profile mesh-radio mesh.sh
+package-mesh: BINARIES += mesh-profile mesh-radio mesh.sh parents.sh
 package-mesh: ARCHIVE = UniFi-Merlin-mesh-arm64.tar.gz
 package-mesh: mesh-tools package
 

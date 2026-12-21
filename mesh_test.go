@@ -64,13 +64,13 @@ func TestControllerMeshProfile(t *testing.T) {
 		strings.Replace(cfg, key, "short", 1), strings.Replace(cfg, key, "**********", 1), strings.Replace(cfg, syntheticParent, syntheticMesh, 1),
 		strings.Replace(cfg, "vwire-", "other-", 1), strings.Replace(cfg, "connectivity.status=enabled", "", 1), strings.Replace(cfg, "version=3", "version=2", 1),
 	} {
-		if value, err := meshCredentials(wrong, syntheticParent); err == nil || value != "" || strings.Contains(err.Error(), key) {
+		if value, err := (&meshPeer{meshTarget: meshTarget{Parent: syntheticParent}}).credentials(wrong); err == nil || value != "" || strings.Contains(err.Error(), key) {
 			t.Fatal("invalid profile")
 		}
 	}
 	radioFixture(t)
 	for _, auth := range []bool{false, true} {
-		link := &meshPeer{Parent: syntheticParent, action: "enroll"}
+		link := &meshPeer{meshTarget: meshTarget{Parent: syntheticParent}, action: "enroll"}
 		s := session{Key: strings.Repeat("ab", 16), GCM: auth, mesh: link}
 		raw, err := json.Marshal(map[string]string{"_type": "setparam", "system_cfg": cfg})
 		if err != nil {
@@ -104,7 +104,7 @@ func TestMeshLinkEvidence(t *testing.T) {
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeMeshHeartbeat(dir, state, true); err != nil {
+	if err := writeMeshHeartbeat(dir, state, true, ""); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(dir, "inform")); err != nil || string(data) != "100 true\n" {
@@ -113,7 +113,7 @@ func TestMeshLinkEvidence(t *testing.T) {
 	if err := os.Chmod(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if writeMeshHeartbeat(dir, state, true) == nil {
+	if writeMeshHeartbeat(dir, state, true, "") == nil {
 		t.Fatal("unsafe runtime")
 	}
 }
@@ -142,4 +142,98 @@ func TestMeshTrafficEvidence(t *testing.T) {
 	if !peer.observed || peer.traffic != nil {
 		t.Fatal("bidirectional traffic not detected")
 	}
+}
+
+func TestBackupIdentityAndSelection(t *testing.T) {
+	dir := t.TempDir()
+	const second = "02:10:20:30:41:50"
+	const alternate = "02:10:20:30:41:52"
+	const ordinary = "02:10:20:30:40:51"
+	const other = "02:10:20:30:41:51"
+	cfg := fmt.Sprintf(`{"parent":%q,"bssid":%q,"channel":36,"vlan":7,"backup":{"parent":%q,"bssid":%q,"channel":44}}`, syntheticParent, syntheticMesh, second, alternate)
+	write := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "mesh.json"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	parents := map[string]string{ordinary: syntheticParent, other: second}
+	for _, tc := range [][2]string{
+		{alternate, syntheticMesh}, {second, syntheticParent}, {alternate, ordinary}, {second, syntheticMesh},
+		{alternate, other}, {second, "02:10:20:30:88:50"}, {alternate, "03:10:20:30:41:52"},
+		{"36", "0"}, {"44", "52"}, {"44", "6"}, {`"channel":44`, `"channel":44,"vlan":8`},
+		{`"backup"`, `"other"`}, {`}}`, `}}{}`},
+	} {
+		write(strings.Replace(cfg, tc[0], tc[1], 1))
+		if _, err := loadMesh(dir, parents); err == nil || len(parents) != 2 {
+			t.Fatal("invalid backup accepted or mapping changed", tc)
+		}
+	}
+	write(cfg)
+	m, err := loadMesh(dir, parents)
+	if err != nil || m.Backup == nil || parents[alternate] != second || parents[syntheticMesh] != syntheticParent {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		from           string
+		ch             int
+		first, standby string
+	}{
+		{ordinary, 36, syntheticMesh, alternate}, {other, 44, alternate, syntheticMesh},
+		{ordinary, 44, "", ""}, {alternate, 44, "", ""}, {syntheticMesh, 36, "", ""}, {"02:10:20:30:42:50", 36, "", ""},
+	} {
+		one, two, err := m.endpoints(parents, surveyLink{parent: tc.from, home: [2]int{6, tc.ch}})
+		if tc.first == "" {
+			if err == nil {
+				t.Fatal("unexpected WET uplink", tc)
+			}
+		} else if err != nil || one.BSSID != tc.first || two == nil || two.BSSID != tc.standby {
+			t.Fatal(tc, err)
+		}
+	}
+	push := "mesh.status=enabled\nmesh.version=3\nconnectivity.status=enabled\nmesh.essid=" + meshNetwork + "\nmesh.psk=synthetic-passphrase\nmesh.serial1=" + syntheticParent + "\nmesh.serial2="
+	if _, err = m.credentials(push + second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.credentials(push + ordinary); err == nil {
+		t.Fatal("accepted different controller backup")
+	}
+}
+
+func TestReportsFollowAuthenticatedMeshPeer(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const backup = "02:10:20:30:41:52"
+	m := meshPeer{meshTarget: meshTarget{BSSID: syntheticMesh}, Backup: &meshTarget{BSSID: backup}}
+	state := map[string]any{"uplink": "eth6", "uplink_bssid": syntheticMesh, "uptime": int64(100)}
+	m.observed, m.lastPeer = true, syntheticMesh
+	read := func(expect string) {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(dir, "inform"))
+		if err != nil || string(b) != expect {
+			t.Fatal(string(b), err)
+		}
+	}
+	report := func() {
+		t.Helper()
+		if err := m.recordReport(dir, state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report()
+	read("100 true " + syntheticMesh + "\n")
+	state["uplink_bssid"], state["uptime"] = backup, int64(120)
+	report()
+	read("120 false " + backup + "\n")
+	state["uplink_bssid"], state["uptime"] = "02:10:20:30:99:98", int64(140)
+	report()
+	read("120 false " + backup + "\n")
+	if m.lastPeer != "" || m.observed {
+		t.Fatal("carried evidence between networks")
+	}
+	state["uplink_bssid"], state["uplink"] = syntheticMesh, "eth5"
+	report()
+	read("120 false " + backup + "\n")
 }
