@@ -72,6 +72,7 @@ if test "${1:-}" = enroll || test "${1:-}" = boot; then
     echo "$3" >vlan
     echo "$4" >original
     echo "$5" >channel
+    echo "$5" >original-channel
     echo "$gw" >gateway
     nvram get lan_ipaddr >address
     grep -Eq '^[0-9]+([.][0-9]+){3}$' address
@@ -148,6 +149,26 @@ health(){
     ping -c1 -W1 "$gateway" >/dev/null
 }
 
+wet_restored(){
+    test "$(wl wet_enab)" = 1 && test "$(wl psta)" = 0 &&
+    test "$(./dhdmode status)" = 'wet=1 psta=0' &&
+    test -d /sys/class/net/br0/brif/eth6
+}
+
+retry_lease(){
+    wet_restored || return 1
+    test "$(nvram get lan_proto)" = dhcp || return 1
+    test "$(nvram get lan_gateway)" = 0.0.0.0 || return 1
+    test "$(nvram get wlc_state)" = 2 || return 1
+    ./mesh-profile check || return 1
+    original=$(cat original) || return 1
+    home=$(cat original-channel) || return 1
+    echo "$original" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || return 1
+    echo "$home" | grep -Eq '^[0-9]{2,3}$' || return 1
+    wl chanspecs | grep -Eq "^${home}[[:space:]]" || return 1
+    wl reassoc "$original" -c "$home"
+}
+
 restore(){
     test -f armed || return 0
     mkdir recovering || return 0
@@ -192,12 +213,12 @@ restore(){
     set -e
     n=0
     while test "$n" -lt 30; do
-        if test "$(wl wet_enab)" = 1 && test "$(wl psta)" = 0 &&
-            test "$(./dhdmode status)" = 'wet=1 psta=0' &&
-            test -d /sys/class/net/br0/brif/eth6 &&
-            ping -c1 -W1 "$gateway" >/dev/null; then
+        if wet_restored && ping -c1 -W1 "$gateway" >/dev/null 2>&1; then
             touch restored
             return 0
+        fi
+        if test "$n" = 10 && retry_lease; then
+            echo "$(stamp) retrying DHCP on the original ordinary parent"
         fi
         n=$((n+1))
         sleep 2

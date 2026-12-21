@@ -98,7 +98,6 @@ esac
 . /bin/base
 DRIVER
 chmod 700 bin/mock
-ln -s mock bin/nvram
 /bin/sleep 120 &
 monitor=$!
 trap 'kill -CONT "$monitor"; kill -TERM "$monitor"' EXIT
@@ -109,7 +108,7 @@ echo "$monitor" >monitor.pid
 echo 192.0.2.2 >address
 echo '02:00:00:00:00:01 36 02:00:00:00:00:02 44' >parents
 for case_name in manual automatic lost wrong-channel prohibited weak four arp busy filter wrong-parent-report no-inform cooldown; do
-    rm -f service restored host-restored down change changed changing stop operations trial.log kept
+    rm -f lease-stalled retried service restored host-restored down change changed changing stop operations trial.log kept
     rm -rf recovering "$root/sys/class/net/br0/brif/eth6" "$root/sys/class/net/umesh-test"
     mkdir -p "$root/sys/class/net/br0/brif/umesh-data" "$root/sys/class/net/umesh-data/lower_eth6"
     echo 8 >"$root/proc/sys/net/ipv4/conf/eth6/arp_ignore"
