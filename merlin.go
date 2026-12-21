@@ -188,7 +188,10 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 	return report, nil
 }
 
-type wlan struct{ SSID, ID, Transition, Hidden, Isolation string }
+type wlan struct {
+	SSID, ID, Transition, Hidden, Isolation, ProxyARP string
+	DTIM                                              int
+}
 
 func currentChannel(output string) int {
 	for _, line := range strings.Split(output, "\n") {
@@ -218,7 +221,7 @@ func parseSettings(cfg, ssidFilter string) ([2]wlan, int, int) {
 			continue
 		}
 		switch parts[0] + "." + parts[2] {
-		case "wireless.parent", "wireless.ssid", "wireless.hide_ssid", "wireless.l2_isolation", "aaa.id", "aaa.bss_transition",
+		case "wireless.parent", "wireless.ssid", "wireless.hide_ssid", "wireless.l2_isolation", "wireless.dtim_period", "aaa.proxy_arp", "aaa.id", "aaa.bss_transition",
 			"radio.phyname", "radio.mode", "radio.channel", "radio.ieee_mode", "radio.txpower", "radio.txpower_mode":
 			if _, duplicate := fields[name]; duplicate {
 				return [2]wlan{}, 0, 0
@@ -248,7 +251,12 @@ func parseSettings(cfg, ssidFilter string) ([2]wlan, int, int) {
 				ambiguous[i] = true
 			}
 			prefix := "wireless." + n + "."
+			dtim, parseErr := strconv.ParseUint(fields[prefix+"dtim_period"], 10, 8)
+			if parseErr != nil {
+				dtim = 0
+			}
 			out[i] = wlan{
+				DTIM: int(dtim), ProxyARP: wireSwitch(fields["aaa."+n+".proxy_arp"]),
 				SSID: ssid, ID: id, Transition: wireSwitch(fields["aaa."+n+".bss_transition"]),
 				Hidden: wireSwitch(fields[prefix+"hide_ssid"]), Isolation: wireSwitch(fields[prefix+"l2_isolation"]),
 			}

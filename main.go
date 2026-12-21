@@ -85,6 +85,11 @@ func (s session) update(body []byte) (session, error) {
 		next := s
 		if r.System != "" {
 			next.WLAN, next.Channel, next.PowerDBM = parseSettings(r.System, nvram("wlc_ssid"))
+			for i, old := range s.WLAN {
+				if old.ID != "" && next.WLAN[i].ID == "" {
+					return s, errors.New("controller configuration no longer matches an existing broadcast")
+				}
+			}
 			if s.Key == factoryKey || !s.GCM {
 				next.Channel = 0
 				next.PowerDBM = 0
@@ -170,7 +175,7 @@ func main() {
 	localScan := flag.Bool("survey", false, "run one guarded passive survey locally without sending an inform")
 	remoteScan := flag.Bool("allow-survey", false, "accept authenticated requests for guarded passive surveys")
 	manage := flag.Bool("manage", false, "apply supported controller settings to the radios")
-	bss := flag.Bool("manage-bss", false, "also apply SSID visibility and client isolation (requires -manage)")
+	bss := flag.Bool("manage-bss", false, "also manage visibility, isolation, proxy ARP and 2.4 GHz DTIM (requires -manage)")
 	check := flag.Bool("check", false, "read local hardware and report readiness without contacting a controller")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: agent -survey | agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-allow-survey] [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
@@ -271,15 +276,19 @@ func main() {
 				}
 				scans.publish = false
 			}
-			if err == nil && *manage && scans.job == nil && next.GCM && next.Key != factoryKey && next != applied {
-				if err = next.apply(s.PowerDBM, *bss); err == nil {
+			if err == nil && scans.job != nil && next != s {
+				err = scans.job.lock.Close()
+				scans.job = nil
+			}
+			if err == nil && *manage && scans.job == nil && s.GCM && validKey(s.Key) && next != applied {
+				err = next.provision(s, path, *bss)
+				if err == nil {
 					applied = next
 				}
+			} else if err == nil && next != s {
+				err = next.save(path)
 			}
 			if err == nil && next != s {
-				if err = next.save(path); err != nil {
-					log.Fatal(err)
-				}
 				pairing := s.Key == factoryKey
 				s = next
 				if pairing {

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -157,14 +158,23 @@ esac
 `), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := transition("eth5", "enabled"); err != nil {
+	var plan radioPlan
+	if err := plan.add("eth5", "wnm", 1, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := setChannel(36); err == nil {
+	if err := plan.add("eth5", "channel", 36, 0); err == nil {
 		t.Fatal("accepted backhaul channel")
 	}
-	if err := setChannel(11); err != nil {
+	if err := plan.add("eth5", "channel", 11, 0); err != nil {
 		t.Fatal(err)
+	}
+	if len(plan) != 2 || plan[0].target != 5 || plan[1].target != 11 {
+		t.Fatal(plan)
+	}
+	for _, c := range plan {
+		if err := c.write(c.target); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -191,17 +201,24 @@ fi
 `), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := setPower(13, 0); err != nil {
+	var plan radioPlan
+	if err := plan.add("eth5", "txpwr1", 13, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := setPower(8, 0); err == nil {
+	if err := plan[0].write(plan[0].target); err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.add("eth5", "txpwr1", 8, 0); err == nil {
 		t.Fatal("overwrote a local cap")
 	}
-	if err := setPower(autoPower, 13); err != nil {
+	if err := plan.add("eth5", "txpwr1", autoPower, 13); err != nil {
 		t.Fatal(err)
 	}
-	if value, err := currentPower(); err != nil || value != 127 {
-		t.Fatal(value, err)
+	if err := plan[1].write(plan[1].target); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := plan[1].read(); err != nil || got != driverAuto {
+		t.Fatal(got, err)
 	}
 }
 
@@ -218,7 +235,7 @@ func TestSpectrumRefresh(t *testing.T) {
 }
 
 func TestBSSOptIn(t *testing.T) {
-	cfg := "wireless.1.parent=wifi0\nwireless.1.ssid=Lab\naaa.1.id=2\nwireless.1.l2_isolation=enabled\nwireless.1.hide_ssid=false\n"
+	cfg := "wireless.1.parent=wifi0\nwireless.1.ssid=Lab\naaa.1.id=2\nwireless.1.l2_isolation=enabled\nwireless.1.hide_ssid=false\nwireless.1.dtim_period=3\naaa.1.proxy_arp=disabled\n"
 	networks, _, _ := parseSettings(cfg, "Lab")
 	if networks[0].Isolation != "enabled" || networks[0].Hidden != "disabled" {
 		t.Fatal(networks)
@@ -226,43 +243,22 @@ func TestBSSOptIn(t *testing.T) {
 	if ambiguous, _, _ := parseSettings(cfg+"wireless.1.ssid=Other", "Lab"); ambiguous[0].ID != "" {
 		t.Fatal("duplicate SSID accepted")
 	}
-	dir := t.TempDir()
-	mockTools(t, dir)
-	t.Setenv("MOCK", dir+"/radio")
-	if err := os.WriteFile(dir+"/nvram", []byte(`#!/bin/sh
-case "$2" in
-wlc_band|wl0_bss_enabled) echo 1;;
-wl0_ifname) echo eth5;;
-wl0_ssid|wlc_ssid) echo Lab;;
-*) exit 1;;
-esac
-`), 0700); err != nil {
+	dir := radioFixture(t)
+	s := session{Key: strings.Repeat("12", 16), GCM: true, WLAN: networks}
+	if err := s.provision(s, filepath.Join(dir, "pair"), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dir+"/wl", []byte(`#!/bin/sh
-[ "$2" = eth5 ] || exit 1
-case "$3" in
-ap_isolate) if [ "$#" = 4 ]; then echo "$4" > "$MOCK"; elif [ -f "$MOCK" ];then read -r mode <"$MOCK"; echo "$mode";else echo 0;fi;;
-closed) echo 0;;
-*) exit 1;;
-esac
-`), 0700); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "calls")); !os.IsNotExist(err) {
+		t.Fatal("changed without opt-in")
+	}
+	if err := s.provision(s, filepath.Join(dir, "pair"), true); err != nil {
 		t.Fatal(err)
 	}
-	s := session{Key: "paired", GCM: true, WLAN: networks}
-	if err := s.apply(0, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(dir + "/radio"); !os.IsNotExist(err) {
-		t.Fatal("BSS changed without opt-in")
-	}
-	if err := s.apply(0, true); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(dir + "/radio"); err != nil || string(b) != "1\n" {
+	if b, err := os.ReadFile(filepath.Join(dir, "eth5.ap_isolate")); err != nil || string(b) != "1\n" {
 		t.Fatal("missing isolation")
 	}
-	if err := bssSwitch("eth6", "closed", "enabled"); err == nil {
+	var plan radioPlan
+	if err := plan.add("eth6", "closed", 1, 0); err == nil {
 		t.Fatal("uplink accepted")
 	}
 	data, err := json.Marshal(map[string]string{"_type": "setparam", "system_cfg": cfg})
@@ -271,7 +267,7 @@ esac
 	}
 	s.GCM = false
 	next, err := s.update(data)
-	if err != nil || next.WLAN[0].Isolation != "" || next.WLAN[0].Hidden != "" {
+	if err != nil || next.WLAN[0].Isolation != "" || next.WLAN[0].Hidden != "" || next.WLAN[0].DTIM != 0 || next.WLAN[0].ProxyARP != "" {
 		t.Fatal("unauthenticated settings accepted", err)
 	}
 }
