@@ -22,7 +22,21 @@ The initial implementation was tested with a simulated router against UniFi Netw
 
 The [mesh pilot](mesh.md) used the controller-provisioned 5 GHz mesh profile, Broadcom DWDS and a single tagged VLAN. Two synthetic MACs each received three ARP replies. An independent LAN observation matched the Ethernet and ARP sender addresses for both test identities and two real clients. Both clients exchanged unicast data. Network reported `uplink.is_mesh_v3=true` and the correct parent. The U7 parent’s separate downlink list stayed empty. The ASUS reported an active DWDS station even though the physical interface’s `wds_type` was 0.
 
-The optional backup path has been tested in an isolated BusyBox simulation for lost association, gateway failure, controller reports from the wrong parent, prohibited channels, low signal, missing four-address support, VLAN probes and recovery. A controlled switch on an RT-AC86U reached the other parent and passed both tagged ARP probes and routed client traffic. A forced loss of association revealed that Merlin’s monitor could restart wireless before the guard changed parent. The two-parent supervisor now owns link recovery while the stock monitor is paused. Automatic loss recovery still needs hardware verification.
+### Two-parent test
+
+An RT-AC86U used two wired U7 parents on different 5 GHz channels with the same tagged client LAN. The first loss test exposed a race with Merlin’s repeater monitor. It withdrew the LAN address before failover. In two-parent mode the local supervisor now handles link recovery while the stock monitor is paused.
+
+| Test | Result |
+| --- | --- |
+| Disconnect the ASUS station locally | The guard selected the backup automatically. Gateway traffic resumed after 8 seconds. The guard confirmed the new controller report after 27 seconds. |
+| Keep the backup connected | The association lasted over an hour. A separate 10-minute sample received all 121 full-size replies. |
+| Request a return to the first parent | The guard restored the original channel and confirmed the new report. The same client kept its LAN address. |
+
+A wired observer sent one 1500-byte IPv4 ping per second to the router with fragmentation disabled. The loss test missed 8 of 125 replies in one gap. The controlled return missed 3 of 75 in one gap. Neither test powered off a parent or measured application interruption on a phone.
+
+Both switches passed the tagged ARP tests with two distinct MACs. A client exchanged IP traffic over the tagged link on 5 GHz with the backup and on 2.4 GHz after the return. The LAN learned the client's original MAC on the expected VLAN. That client did not answer direct pings, so verification used bidirectional frame counts and the forwarding table. After the agent update a different client answered all six routed pings and Network reported two streams on each of two active Wi-Fi 5 clients. There was no tunnel or forwarding server.
+
+On fallback, the agent reports the ordinary repeater BSSID so UniFi can clear the previous mesh peer. An isolated ARM64 test also covered ordinary, primary, backup and fallback reports, rejection of a stale peer and duplicate startup. The BusyBox tests cover low signal, missing four-address support, incorrect channels, failed VLAN probing, stale reports, supervisor failure and rollback.
 
 ## Limitations and future work
 
