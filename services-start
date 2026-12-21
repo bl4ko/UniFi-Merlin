@@ -11,7 +11,10 @@ exec 9>/tmp/merlin-unifi.lock
 flock -n 9 || exit 0
 set -- "$address" /jffs/merlin-unifi/pairing.json
 if test -f mesh.json && test -x mesh.sh && test ! -f psta.enabled; then set -- -mesh "$@"; fi
-if test -f survey.enabled; then set -- -allow-survey "$@"; fi
+if test -f survey.enabled; then
+    set -- -allow-survey "$@"
+    if test -f environment.enabled; then set -- -report-environment "$@"; fi
+fi
 if test -f manage.enabled; then
     set -- -manage "$@"
     if test -f manage-limits.enabled; then set -- -manage-limits "$@"; fi

@@ -252,6 +252,7 @@ func localSurvey() error {
 }
 
 type surveyController struct {
+	environment  *environment
 	enabled      bool
 	lastStart    time.Time
 	job          *survey
@@ -284,6 +285,9 @@ func (c *surveyController) decorate(state map[string]any) bool {
 		}
 	}
 	if c.notification == nil || c.publish {
+		if c.environment != nil {
+			c.environment.publish(state, time.Now())
+		}
 		return false
 	}
 	state["inform_as_notif"] = true
@@ -299,7 +303,11 @@ func (c *surveyController) wait(period time.Duration) {
 	}
 	end := time.Now().Add(period)
 	for time.Now().Before(end) {
+		v, started := c.job.pending[0], time.Now()
 		err := c.job.step()
+		if err == nil && c.environment != nil {
+			c.environment.collect(v, started)
+		}
 		if err != nil || len(c.job.pending) == 0 {
 			if err = errors.Join(err, c.job.lock.Close()); err != nil {
 				log.Print(err)

@@ -15,7 +15,7 @@ Connect an ASUS RT-AC86U running Asuswrt-Merlin to UniFi Network. The agent repo
 | Wireless uplink | Parent AP, signal, link rates and traffic with an optional local BSSID map |
 | Air Stats | Per-band packets, bytes, drops, retries, power target and channel utilization |
 | Wi-Fi Experience | Estimated client, radio and device scores from measured signal, rates, retries and drops |
-| AirView | CHANIM airtime and interference for measured channels. Opt-in passive surveys on both bands, one channel at a time |
+| AirView | CHANIM airtime and interference for measured channels. Opt-in [passive surveys](docs/surveys.md) on both bands, one channel at a time. Separate opt-in for Environment reports |
 | Radio controls | Opt-in 2.4 GHz channels 1, 6 or 11 at 20 MHz, 6–14 dBm power cap and 802.11v BSS Transition |
 | Additional controls | Opt-in SSID visibility, intra-BSS isolation, proxy ARP, BSS load advertisement and 2.4 GHz DTIM. Separate opt-in for per-broadcast client limits |
 | UniFi mesh v3 | Experimental four-address link, optional pinned backup parent, one tagged client VLAN, local recovery to WET |

@@ -186,17 +186,21 @@ func main() {
 	mesh := flag.Bool("mesh", false, "enable an explicitly configured UniFi mesh uplink")
 	localScan := flag.Bool("survey", false, "run one guarded passive survey locally without sending an inform")
 	remoteScan := flag.Bool("allow-survey", false, "accept authenticated requests for guarded passive surveys")
+	reportEnvironment := flag.Bool("report-environment", false, "send nearby broadcast names and radio measurements to the paired controller during surveys")
 	manage := flag.Bool("manage", false, "apply supported controller settings to the radios")
 	bss := flag.Bool("manage-bss", false, "also manage visibility, isolation, proxy ARP, BSS load and 2.4 GHz DTIM (requires -manage)")
 	limits := flag.Bool("manage-limits", false, "apply per-broadcast admission limits (requires -manage)")
 	check := flag.Bool("check", false, "read local hardware and report readiness without contacting a controller")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: agent -survey | agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-mesh] [-allow-survey] [-manage [-manage-bss] [-manage-limits]] CONTROLLER_IPV4 STATE_FILE")
+		fmt.Fprintln(os.Stderr, "usage: agent -survey | agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-mesh] [-allow-survey [-report-environment]] [-manage [-manage-bss] [-manage-limits]] CONTROLLER_IPV4 STATE_FILE")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	if *mesh && (*localScan || *check) {
 		log.Fatal("-mesh cannot be used with -check or -survey")
+	}
+	if *reportEnvironment && !*remoteScan {
+		log.Fatal("-report-environment requires -allow-survey")
 	}
 	if *localScan {
 		if flag.NArg() != 0 || *manage || *bss || *limits || *remoteScan || *check {
@@ -258,6 +262,12 @@ func main() {
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		log.Fatal(err)
+	}
+	if *reportEnvironment {
+		if !s.GCM || !validKey(s.Key) {
+			log.Fatal("environment reporting requires an existing GCM pairing")
+		}
+		scans.environment = &environment{parents: metrics.parents}
 	}
 	dir := filepath.Dir(path)
 	if *mesh || *check {
