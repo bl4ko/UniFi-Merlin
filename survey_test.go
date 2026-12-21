@@ -48,7 +48,7 @@ func radioFixture(t *testing.T) string {
 	t.Cleanup(func() { pingPath, surveyStats = oldPing, oldStats })
 	t.Setenv("OUTFILE", filepath.Join(dir, "calls"))
 	t.Setenv("PARENT", "02:00:00:00:00:01")
-	for _, k := range []string{"BUSY", "LOSS", "CLIENT", "HANG", "WRITEFAIL", "DRIFT", "BADREAD", "BADRESTORE", "DISCONNECT"} {
+	for _, k := range []string{"BUSY", "LOSS", "CLIENT", "HANG", "WRITEFAIL", "DRIFT", "BADREAD", "BADRESTORE", "DISCONNECT", "RADIO_MODE"} {
 		t.Setenv(k, "")
 	}
 	const nv = `#!/bin/sh
@@ -72,6 +72,12 @@ bss) echo up;;
 autho_sta_list)
     if test -n "$DISCONNECT" && test -f "$OUTFILE"; then echo changed; else echo "$CLIENT"; fi;;
 ap_isolate|closed|proxy_arp|dtim|wnm)
+    if test "${0##*/}" = wl && test "$3" = ap_isolate; then
+        test "$#" -eq 3 || exit 2
+        echo "${RADIO_MODE:-1}"
+        exit 0
+    fi
+    if test "${0##*/}" = dhd && test "$3" != ap_isolate; then exit 2; fi
     file="${OUTFILE%/*}/$2.$3"
     if test "$#" -eq 4; then
         echo "$2 $3 $4" >>"$OUTFILE"
@@ -92,7 +98,7 @@ scanabort) echo abort >>"$OUTFILE";;
 *) exit 2;;
 esac
 `
-	for name, data := range map[string]string{"wl": driver, "nvram": nv, "ping": "#!/bin/sh\ntest -z \"$LOSS\"\n"} {
+	for name, data := range map[string]string{"wl": driver, "dhd": driver, "nvram": nv, "ping": "#!/bin/sh\ntest -z \"$LOSS\"\n"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0700); err != nil {
 			t.Fatal(err)
 		}

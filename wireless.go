@@ -13,14 +13,19 @@ import (
 
 // PATH lookups trigger a kernel trace for every faccessat2 on Merlin 4.1.
 var wlPath = "/usr/sbin/wl"
+var dhdPath = "/usr/sbin/dhd"
 var nvramPath = "/bin/nvram"
 
 func wl(iface string, args ...string) (string, error) {
+	return driverCommand(wlPath, iface, args...)
+}
+
+func driverCommand(tool, iface string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	b, err := exec.CommandContext(ctx, wlPath, append([]string{"-i", iface}, args...)...).Output()
+	b, err := exec.CommandContext(ctx, tool, append([]string{"-i", iface}, args...)...).Output()
 	if err != nil {
-		return "", fmt.Errorf("wl %s %s: %w", iface, args[0], err)
+		return "", fmt.Errorf("%s %s %s: %w", tool, iface, args[0], err)
 	}
 	return strings.TrimSpace(string(b)), nil
 }
