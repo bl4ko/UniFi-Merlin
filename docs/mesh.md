@@ -54,6 +54,8 @@ cat /proc/net/vlan/umesh-data
 
 Expected results include `wet=0 psta=0`, `AUTHORIZED` and `DWDS_ACTIVE`. The first number in `inform` is the router uptime at the last accepted mesh report. The boolean records whether a client exchanged traffic across two samples. The bridge should include `umesh-data`, with the configured VLAN, and exclude `eth6`. The physical interface can still report `wds_type=0`. Use the station flags, client MACs and traffic for verification.
 
+The paired `-check` command distinguishes an ordinary repeater connection from the primary or backup mesh parent. It compares the radio's four-address state, BSSID and channel to the local configuration. In mesh mode it checks the last accepted report and prints its age. The client flag means that both radio counters increased for an authorized client. A sleeping client can exchange control traffic. Verify data crossing the tagged link separately.
+
 ## Optional backup parent
 
 This option is available in source after v0.1.0-alpha.1. The original single-parent file remains valid. Add the second AP's ordinary 5 GHz BSSID to `parents.json`. Both parents must have a wired uplink, the same mesh credentials and the same tagged client LAN. Pin each device MAC, mesh BSSID and non-DFS primary channel in `mesh.json`.

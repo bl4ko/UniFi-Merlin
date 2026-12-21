@@ -274,3 +274,26 @@ esac
 		}
 	}
 }
+
+func TestMeshUplinkSummary(t *testing.T) {
+	const other = "02:10:20:30:41:52"
+	p := meshPeer{meshTarget: meshTarget{BSSID: syntheticMesh}}
+	got, err := p.uplinkSummary(syntheticMesh, 36, 101, []byte("100 true\n"))
+	if err != nil || !strings.Contains(got, "primary parent, channel 36") || strings.Contains(got, syntheticMesh) {
+		t.Fatal(got, err)
+	}
+	p.Channel = 36
+	p.Backup = &meshTarget{BSSID: other, Channel: 44}
+	got, err = p.uplinkSummary(other, 44, 110, []byte("100 false "+other+"\n"))
+	if err != nil || !strings.Contains(got, "backup parent, channel 44") || !strings.Contains(got, "10 seconds ago") || !strings.Contains(got, "No client has increased") || strings.Contains(got, other) {
+		t.Fatal(got, err)
+	}
+	for _, raw := range []string{"", "100 true", "100 true " + syntheticMesh, "100 invalid " + other, "100 true " + other + " extra", "111 true " + other, "0 true " + other, "19 false " + other} {
+		if _, err := p.uplinkSummary(other, 44, 110, []byte(raw)); err == nil {
+			t.Fatal("bad report accepted", raw)
+		}
+	}
+	if _, err := p.uplinkSummary(other, 36, 110, []byte("100 true "+other)); err == nil {
+		t.Fatal("incorrect channel accepted")
+	}
+}
