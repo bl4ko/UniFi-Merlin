@@ -13,6 +13,7 @@ import (
 
 type telemetry struct {
 	parents map[string]string
+	streams [2]int
 	cpu     cpuTime
 	bands   [2]airCounters
 }
@@ -220,7 +221,7 @@ func radioMetrics(iface string, radio, stats map[string]any) {
 	}
 }
 
-func (t *telemetry) uplinkStats(iface, mac string, radio map[string]any, traffic map[string]any) (map[string]any, error) {
+func (t *telemetry) uplinkStats(iface, mac, lan string, radio map[string]any, traffic map[string]any) (map[string]any, error) {
 	addr, err := wl(iface, "bssid")
 	if err != nil {
 		return nil, err
@@ -240,6 +241,21 @@ func (t *telemetry) uplinkStats(iface, mac string, radio map[string]any, traffic
 	id, err := net.ParseMAC(t.parents[parent.String()])
 	if err != nil || len(id) != 6 {
 		return nil, fmt.Errorf("unknown wireless parent for %s", parent)
+	}
+	// The LAN proxy carries management data. The physical station often sees only basic-rate frames.
+	if iface == "eth6" {
+		devices, err := net.Interfaces()
+		if err != nil {
+			log.Print(err)
+		} else if proxy, err := proxyInfo(devices, lan, parent.String()); err != nil {
+			log.Print(err)
+		} else if proxy != nil {
+			for _, key := range []string{"tx_rate", "rx_rate"} {
+				if rate, ok := proxy[key]; ok {
+					sta[key] = rate
+				}
+			}
+		}
 	}
 	sta["mac"] = parent.String()
 	sta["serialno"] = id.String()

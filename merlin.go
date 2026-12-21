@@ -18,12 +18,12 @@ import (
 func nvram(field string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	b, err := exec.CommandContext(ctx, "nvram", "get", field).Output()
+	b, err := exec.CommandContext(ctx, nvramPath, "get", field).Output()
 	if err != nil {
 		log.Printf("nvram get %s: %v", field, err)
 		return ""
 	}
-	return strings.TrimSpace(string(b))
+	return strings.TrimSuffix(string(b), "\n")
 }
 
 func (s session) report(metrics *telemetry) (map[string]any, error) {
@@ -97,6 +97,12 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 			stats = append(stats, rstat)
 		}
 		radioMetrics(iface, radio, rstat)
+		if metrics.streams[i] == 0 {
+			metrics.streams[i] = radioStreams(iface)
+		}
+		if n := metrics.streams[i]; n > 0 {
+			radio["nss"], radio["radio_caps"] = n, mimoCaps[n]
+		}
 		if radio["spectrum_table"] != nil {
 			report["wifi_caps"] = 0x10
 			report["spectrum_scanning"] = false
@@ -118,7 +124,7 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 		}
 		radios = append(radios, radio)
 		if uplink == strconv.Itoa(i) && len(metrics.parents) > 0 {
-			link, err := metrics.uplinkStats(iface, dev.HardwareAddr.String(), shared, interfaceStats(string(netdev), iface))
+			link, err := metrics.uplinkStats(iface, dev.HardwareAddr.String(), s.MAC, shared, interfaceStats(string(netdev), iface))
 			if err != nil {
 				log.Print(err)
 			} else {
@@ -284,7 +290,7 @@ func parseSettings(cfg, ssidFilter string) ([2]wlan, int, int) {
 	return out, channel, power
 }
 
-func checkHardware() error {
+func checkHardware(s session, metrics *telemetry) error {
 	if nvram("productid") != "RT-AC86U" || nvram("wlc_band") != "1" || nvram("wl0_ifname") != "eth5" || nvram("wl1_ifname") != "eth6" || nvram("wl1_mode") != "wet" {
 		return errors.New("expected an RT-AC86U repeater with 5 GHz uplink on eth6")
 	}
@@ -302,13 +308,16 @@ func checkHardware() error {
 		}
 		fmt.Printf("%s up on channel %d\n", iface, currentChannel(ch))
 	}
-	s := session{Key: factoryKey, MAC: nvram("lan_hwaddr")}
 	if _, err := net.ParseMAC(s.MAC); err != nil {
 		return errors.New("invalid LAN address")
 	}
-	if _, err := s.report(&telemetry{}); err != nil {
+	report, err := s.report(metrics)
+	if err != nil {
 		return err
 	}
-	fmt.Println("Local telemetry ready. Pairing and PSTA were not tested.")
+	fmt.Println("Local telemetry ready.")
+	if s.Key != factoryKey {
+		return s.checkPairing(metrics, report)
+	}
 	return nil
 }

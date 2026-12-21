@@ -168,7 +168,7 @@ func main() {
 	bss := flag.Bool("manage-bss", false, "also apply SSID visibility and client isolation (requires -manage)")
 	check := flag.Bool("check", false, "read local hardware and report readiness without contacting a controller")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: agent -check | agent [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
+		fmt.Fprintln(os.Stderr, "usage: agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -176,12 +176,12 @@ func main() {
 		log.Fatal("-manage-bss requires -manage")
 	}
 	if *check && flag.NArg() == 0 && !*manage {
-		if err := checkHardware(); err != nil {
+		if err := checkHardware(session{Key: factoryKey, MAC: nvram("lan_hwaddr")}, &telemetry{}); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
-	if flag.NArg() != 2 || *check {
+	if flag.NArg() != 2 || (*check && *manage) {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -205,7 +205,7 @@ func main() {
 			log.Fatal("invalid or mismatched pairing")
 		}
 		s = saved
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if *check || !errors.Is(err, os.ErrNotExist) {
 		log.Fatal(err)
 	}
 	var applied session
@@ -218,6 +218,12 @@ func main() {
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		log.Fatal(err)
+	}
+	if *check {
+		if err := checkHardware(s, &metrics); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	for {
 		state, err := s.report(&metrics)
