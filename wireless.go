@@ -11,10 +11,14 @@ import (
 	"time"
 )
 
+// PATH lookups trigger a kernel trace for every faccessat2 on Merlin 4.1.
+var wlPath = "/usr/sbin/wl"
+var nvramPath = "/bin/nvram"
+
 func wl(iface string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	b, err := exec.CommandContext(ctx, "wl", append([]string{"-i", iface}, args...)...).Output()
+	b, err := exec.CommandContext(ctx, wlPath, append([]string{"-i", iface}, args...)...).Output()
 	if err != nil {
 		return "", fmt.Errorf("wl %s %s: %w", iface, args[0], err)
 	}
@@ -36,6 +40,13 @@ func stationInfo(info string) map[string]any {
 	var authorized bool
 	for _, line := range strings.Split(info, "\n") {
 		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "idle ") {
+			var seconds int
+			if _, err := fmt.Sscanf(line, "idle %d seconds", &seconds); err == nil && seconds >= 0 {
+				s["idletime"] = seconds
+			}
+			continue
+		}
 		if strings.HasPrefix(line, "in network ") {
 			var seconds int
 			if _, err := fmt.Sscanf(line, "in network %d seconds", &seconds); err == nil {
@@ -65,12 +76,22 @@ func stationInfo(info string) map[string]any {
 		f := strings.Fields(v)
 		if key != "" && len(f) > 0 {
 			if value, err := strconv.ParseUint(f[0], 10, 64); err == nil {
+				if (key == "tx_rate" || key == "rx_rate") && (value == 0 || value == 0xffffffff) {
+					continue
+				}
 				s[key] = value
 			}
 		}
 	}
 	if !authorized {
 		return nil
+	}
+	// Broadcom includes every AP broadcast, even those before association, in each station's totals.
+	for _, suffix := range []string{"bytes", "packets"} {
+		if n, ok := s["ucast_"+suffix]; ok {
+			s["tx_"+suffix] = n
+			delete(s, "ucast_"+suffix)
+		}
 	}
 	if sent, ok := s["wifi_tx_success"].(uint64); ok {
 		retries, hasRetries := s["tx_retries"].(uint64)
@@ -89,6 +110,7 @@ func stationInfo(info string) map[string]any {
 }
 
 var stationFields = map[string]string{
+	"tx ucast bytes": "ucast_bytes", "tx ucast pkts": "ucast_packets",
 	"tx total bytes": "tx_bytes", "rx data bytes": "rx_bytes",
 	"tx total pkts": "tx_packets", "rx data pkts": "rx_packets",
 	"rate of last tx pkt": "tx_rate", "rate of last rx pkt": "rx_rate",

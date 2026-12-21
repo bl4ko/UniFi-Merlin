@@ -33,6 +33,8 @@ printf '%s\n' "$CONTROLLER" > controller
 
 Adopt the AC HD matching `nvram get lan_hwaddr`. A 404 while waiting is normal. Confirm advancing uptime and both radios across several 15-second reports. Stop with Ctrl-C before starting another instance. Keep the pairing file. If replacing a prior installation, preserve its pairing rather than adopting the same MAC twice.
 
+To check an existing installation without contacting the controller, run `./agent -check "$(cat controller)" ./pairing.json`. This checks the saved device, endpoint, pairing format, both broadcast mappings and optional parent map. In PSTA mode it checks whether each locally associated client has an authorized proxy. A new client may still be joining. Repeat a failed check after association settles. No local check proves that the controller still accepts the pairing key or that a client's applications work.
+
 For parent identification, place an optional `parents.json` beside `pairing.json`. Use lowercase BSSIDs as keys and corresponding AP device MACs as values. For example, with synthetic addresses:
 
 ```json

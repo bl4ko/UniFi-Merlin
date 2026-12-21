@@ -40,4 +40,6 @@ Only after verifying these checks, run `touch /tmp/psta-trial/approved`. The scr
 
 At boot the hook waits for a working Merlin uplink. Three healthy samples retain PSTA. The startup recovery deadline is 90 seconds after arming. After activation, three consecutive failed checks about 30 seconds apart disable PSTA and request a wireless restart. These checks cover driver state, the radio security settings, parent authorization, recovery monitor and gateway. They cannot detect every client or application failure.
 
+A healthy gateway can coexist with a stalled client proxy. Run the [paired check](install.md#2-pair-in-the-foreground) during client traffic and repeat it across several minutes. An upstream station reporting only `AUTHENTICATED ASSOCIATED` is missing `AUTHORIZED`. Check bidirectional unicast counters. Repeated short client associations and a zero-byte proxy are signs of a broken path even when the AP itself remains online.
+
 Keep the private runtime directory while active. Run `sh /tmp/psta-trial/trial.sh disable` to restore WET. After Wi-Fi returns, run `sh /tmp/psta-trial/trial.sh verify`. If runtime files are unavailable, remove only `/jffs/merlin-unifi/psta.enabled` and restart the router to recover the unchanged Merlin configuration.

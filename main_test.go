@@ -140,7 +140,7 @@ func TestRadioSettings(t *testing.T) {
 
 func TestChannelAndTransition(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PATH", dir)
+	mockTools(t, dir)
 	t.Setenv("RADIO", dir+"/radio")
 	if err := os.WriteFile(dir+"/wl", []byte(`#!/bin/sh
 [ "$1" = -i ] && [ "$2" = eth5 ] || exit 1
@@ -175,7 +175,7 @@ func TestPower(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	t.Setenv("PATH", dir)
+	mockTools(t, dir)
 	t.Setenv("POWER", dir+"/power")
 	if err := os.WriteFile(dir+"/wl", []byte(`#!/bin/sh
 [ "$1 $2 $3" = "-i eth5 txpwr1" ] || exit 1
@@ -224,7 +224,7 @@ func TestBSSOptIn(t *testing.T) {
 		t.Fatal("duplicate SSID accepted")
 	}
 	dir := t.TempDir()
-	t.Setenv("PATH", dir)
+	mockTools(t, dir)
 	t.Setenv("MOCK", dir+"/radio")
 	if err := os.WriteFile(dir+"/nvram", []byte(`#!/bin/sh
 case "$2" in
@@ -271,4 +271,11 @@ esac
 	if err != nil || next.WLAN[0].Isolation != "" || next.WLAN[0].Hidden != "" {
 		t.Fatal("unauthenticated settings accepted", err)
 	}
+}
+
+func mockTools(t *testing.T, dir string) {
+	t.Helper()
+	oldWL, oldNV := wlPath, nvramPath
+	wlPath, nvramPath = filepath.Join(dir, "wl"), filepath.Join(dir, "nvram")
+	t.Cleanup(func() { wlPath, nvramPath = oldWL, oldNV })
 }
