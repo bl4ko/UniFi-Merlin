@@ -126,7 +126,7 @@ func (s session) update(body []byte) (session, error) {
 			return s, errors.New("awaiting adoption key")
 		}
 		if s.mesh != nil && s.mesh.action != "" && s.GCM && validKey(s.Key) && r.System != "" {
-			profile, err := meshCredentials(r.System, s.mesh.Parent)
+			profile, err := s.mesh.credentials(r.System)
 			if err != nil {
 				s.mesh.action, s.mesh.profile = "", ""
 				log.Print(err)

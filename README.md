@@ -18,7 +18,7 @@ Connect an ASUS RT-AC86U running Asuswrt-Merlin to UniFi Network. The agent repo
 | AirView | CHANIM airtime and interference for measured channels. Opt-in passive surveys on both bands, one channel at a time |
 | Radio controls | Opt-in 2.4 GHz channels 1, 6 or 11 at 20 MHz, 6–14 dBm power cap and 802.11v BSS Transition |
 | Additional controls | Opt-in SSID visibility, intra-BSS isolation, proxy ARP and 2.4 GHz DTIM with readback and rollback |
-| UniFi mesh v3 | Experimental single-parent four-address link, one tagged client VLAN, local recovery to WET |
+| UniFi mesh v3 | Experimental four-address link, optional pinned backup parent, one tagged client VLAN, local recovery to WET |
 | Direct PSTA | Separate experimental mode. Individual proxy authorization can fail while management stays online |
 | 802.11r, verified 802.11k neighbor lists, raw RF spectrum analysis | Unsupported |
 | Extra SSIDs, multiple client VLANs, client password rotation, firmware upgrades and remote resets | Unsupported |

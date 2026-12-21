@@ -97,3 +97,4 @@ for mode in approve boot no-data stale wrong-vlan timeout; do
     grep -qx umesh-data deleted
     echo "$mode passed"
 done
+sh /src/mesh/test-parents.sh

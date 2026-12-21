@@ -21,7 +21,7 @@ The untagged mesh link must stay outside br0. The independent 2.4 GHz channel re
 
 ## Install
 
-Build with `make package-mesh` or verify the mesh archive from a release. This bundle contains the base agent plus `mesh.sh`, `mesh-radio` and `mesh-profile`. The latter runs as a 32-bit ARM process to use Merlin’s installed configuration library. The other binaries are ARM64. The toolchain container is only needed when building.
+Build with `make package-mesh` or verify the mesh archive from a release. This bundle contains the base agent plus `mesh.sh`, `parents.sh`, `mesh-radio` and `mesh-profile`. The latter runs as a 32-bit ARM process to use Merlin’s installed configuration library. The other binaries are ARM64. The toolchain container is only needed when building.
 
 Follow [installation](install.md) using `UniFi-Merlin-mesh-arm64.tar.gz`. Pair and verify monitoring first. Keep `pairing.json`, `controller` and `parents.json` private. When updating a prior install, keep the pairing and use the new startup hook. Do not overwrite an unrelated hook.
 
@@ -54,6 +54,30 @@ cat /proc/net/vlan/umesh-data
 
 Expected results include `wet=0 psta=0`, `AUTHORIZED` and `DWDS_ACTIVE`. The first number in `inform` is the router uptime at the last accepted mesh report. The boolean records whether a client exchanged traffic across two samples. The bridge should include `umesh-data`, with the configured VLAN, and exclude `eth6`. The physical interface can still report `wds_type=0`. Use the station flags, client MACs and traffic for verification.
 
+## Optional backup parent
+
+This option is available in source after v0.1.0-alpha.1. The original single-parent file remains valid. Add the second AP's ordinary 5 GHz BSSID to `parents.json`. Both parents must have a wired uplink, the same mesh credentials and the same tagged client LAN. Pin each device MAC, mesh BSSID and non-DFS primary channel in `mesh.json`.
+
+```json
+{
+  "parent": "02:00:00:00:01:01",
+  "bssid": "02:00:00:00:01:03",
+  "channel": 36,
+  "vlan": 7,
+  "backup": {
+    "parent": "02:00:00:00:02:01",
+    "bssid": "02:00:00:00:02:03",
+    "channel": 44
+  }
+}
+```
+
+Check both channels against the driver plan. The router starts from whichever configured parent Merlin joined on its ordinary network. An unexpected BSSID, channel or conflicting controller preference stops activation. The two mesh BSSIDs must be distinct from the ordinary BSSIDs. Changing the parent configuration requires stopping mesh, completing recovery and re-enrolling. Never replace the code inside an active guard directory.
+
+After enrollment, three consecutive failed link checks permit one attempt on the other parent. Stale controller contact alone triggers WET recovery. The worker checks the raw interface filters, pauses Merlin’s connection monitor and removes the tagged bridge port before switching. It uses the running authenticator. It does not keep a backup copy of the mesh password. A replacement must match the pinned channel and BSSID and have a signal of at least −78 dBm. It must pass authorization, four-address forwarding, two independent ARP probes, gateway reachability, both broadcasts and a fresh controller report from the new peer. The switch worker has 50 seconds. The controller must report back within 90 seconds of the start. A failed switch or another failure within five minutes returns to WET. A healthy link stays on the selected parent.
+
+For a **disruptive** controlled switch after enrollment, use `touch /tmp/merlin-mesh/change` with local recovery access. The guard checks the request on its next pass. Wait for a new timestamp in `changed` and check `peer`, `channel`, `inform` and `sh mesh.sh health`. The third field of `inform` identifies the mesh BSSID in two-parent mode. The traffic flag resets on a parent change. Verify real client traffic separately. A failed preflight can leave the original healthy link in place. If `restored` appears, check the WET fallback before trying again.
+
 ## Security and recovery
 
 The agent takes the profile from an authenticated GCM response. The temporary file lives in a private directory in RAM. The helper briefly sets the station credentials for Merlin’s NAS process. It restores the original key after authentication and removes the temporary profile. The station SSID stays at the mesh name while connected because Merlin’s connection monitor compares it with the associated network. The helper never calls `nvram commit`. Do not save unrelated firmware settings while running the experiment. Other processes can commit the runtime values.
@@ -62,4 +86,4 @@ Before connecting br0, the script detaches the raw radio, checks the authenticat
 
 To stop, run `touch /tmp/merlin-mesh/stop` and wait for `/tmp/merlin-mesh/restored`. Expect a Wi-Fi interruption. Verify WET, the gateway and the client broadcasts before removing anything. Preserve the runtime directory during operation. After a completed rollback, verify both worker and timer have exited before moving the old private runtime directory aside for a new enrollment. Remove `mesh.json` to stop advertising mesh on the next agent start. If the guard is unavailable, use local recovery access to remove only `mesh.enabled` and reboot into the original repeater setup.
 
-After successful enrollment, startup begins on WET and requests a fresh profile from the paired controller. Automatic startup and rollback are tested in simulation. Physical power-cycle recovery remains unverified. This version pins one parent. Disable the mesh before attaching Ethernet, changing the client network or replacing the parent.
+After successful enrollment, startup begins on WET and requests a fresh profile from the paired controller. Automatic startup and rollback are tested in simulation. Physical power-cycle recovery remains unverified. Disable the mesh before attaching Ethernet, changing the client network or replacing the parent.

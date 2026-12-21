@@ -9,7 +9,7 @@ wl(){ ./dhdmode wl -i eth6 "$@"; }
 authorized(){ wl sta_info "$1" | grep -q 'AUTHENTICATED ASSOCIATED AUTHORIZED'; }
 
 if test "${1:-}" = enroll || test "${1:-}" = boot; then
-    test "$#" -eq 5
+    test "$#" -eq 5 || test "$#" -eq 7
     cd "$install"
     exec 9>&-
     exec 8>/tmp/merlin-unifi-radio.lock
@@ -42,7 +42,8 @@ if test "${1:-}" = enroll || test "${1:-}" = boot; then
     test "$(./dhdmode status)" = 'wet=1 psta=0'
     test -d /sys/class/net/br0/brif/eth6
     test "$(cat /proc/sys/net/ipv6/conf/eth6/disable_ipv6)" = 1
-    test -z "$(ip -4 addr show dev eth6)"
+    raw_address=$(ip -4 addr show dev eth6)
+    test -z "$raw_address"
     test ! -e /sys/class/net/umesh-test
     test ! -e /sys/class/net/umesh-data
     for nic in eth0 eth1 eth2 eth3 eth4; do test "$(cat "/sys/class/net/$nic/carrier")" = 0; done
@@ -51,7 +52,19 @@ if test "${1:-}" = enroll || test "${1:-}" = boot; then
     gw=$(nvram get lan_gateway)
     echo "$gw" | grep -Eq '^[0-9]+([.][0-9]+){3}$'
     ping -c1 -W1 "$gw" >/dev/null
+    if test "$#" -eq 7; then
+        echo "$6" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$'
+        test "$6" != "$2"
+        test "$6" != "$4"
+        echo "$7" | grep -Eq '^[0-9]{2,3}$'
+        wl chanspecs | grep -Eq "^$7[[:space:]]"
+        test -f parents.sh
+    fi
     mkdir "$work"
+    if test "$#" -eq 7; then
+        cp parents.sh "$work/"
+        echo "$2 $5 $6 $7" >"$work/parents"
+    fi
     cp mesh.sh mesh-profile mesh-radio dhdmode "$work/"
     cd "$work"
     echo "$1" >mode
@@ -91,7 +104,7 @@ isolated(){
     test ! -e /sys/class/net/eth6/master &&
     test ! -e /sys/class/net/eth6/brport &&
     test ! -e /sys/class/net/br0/brif/eth6 &&
-    test -z "$(ip -4 addr show dev eth6)" &&
+    addr=$(ip -4 addr show dev eth6) && test -z "$addr" &&
     test -f armed && test ! -d recovering &&
     kill -0 "$(cat timer.pid)"
 }
@@ -116,11 +129,8 @@ bands_ok(){
     done
 }
 
-health(){
+bridge_ok(){
     isolated
-    radio_ok
-    ./mesh-profile active
-    bands_ok
     test "$(cat /sys/class/net/br0/address)" = "$(cat bridge-mac)"
     test -d /sys/class/net/br0/brif/umesh-data
     test -e /sys/class/net/umesh-data/lower_eth6
@@ -128,6 +138,13 @@ health(){
     test "$(cat /proc/sys/net/ipv4/conf/eth6/arp_ignore)" = 8
     test "$(cat /proc/sys/net/ipv6/conf/eth6/disable_ipv6)" = 1
     grep -q '^State:[[:space:]]*[RSD]' "/proc/$(pidof psta_monitor)/status"
+}
+
+health(){
+    bridge_ok
+    radio_ok
+    ./mesh-profile active
+    bands_ok
     ping -c1 -W1 "$gateway" >/dev/null
 }
 
@@ -141,7 +158,7 @@ restore(){
     for nic in umesh-test umesh-data; do
         if test -e "/sys/class/net/$nic"; then ip link delete "$nic"; fi
     done
-    if test -e four && test ! -e /sys/class/net/eth6/master; then ./mesh-radio three "$peer"; fi
+    if test -e four && test ! -e /sys/class/net/eth6/master; then ./mesh-radio three "$(cat peer)"; fi
     wl disassoc
     wl down
     if ! ./mesh-profile check; then ./mesh-profile restore; fi
@@ -195,7 +212,8 @@ new_vlan(){
     echo 8 >"/proc/sys/net/ipv4/conf/$1/arp_ignore"
     echo 2 >"/proc/sys/net/ipv4/conf/$1/arp_announce"
     test ! -e "/sys/class/net/$1/master"
-    test -z "$(ip -4 addr show dev "$1")"
+    vlan_address=$(ip -4 addr show dev "$1")
+    test -z "$vlan_address"
 }
 
 probe(){
@@ -252,17 +270,28 @@ switch_link(){
     wl wpa_auth | grep -q 'WPA2-PSK'
     isolated
     ./mesh-radio join "$peer" "$(cat channel)" <mesh.profile
-    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-        sleep 1
-        isolated
-        if test "$(wl bssid | tr A-F a-f)" = "$peer" && authorized "$peer"; then break; fi
-    done
-    test "$(wl bssid | tr A-F a-f)" = "$peer"
-    authorized "$peer"
+    wait_for_parent "$peer"
     touch four
     ./mesh-radio four "$peer"
     ./mesh-profile settle
     rm -f mesh.profile
+    verify_path
+    touch candidate
+    trap - EXIT
+    echo "$(stamp) tagged client bridge verified"
+}
+
+wait_for_parent(){
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        sleep 1
+        isolated
+        test ! -e stop
+        if test "$(wl bssid | tr A-F a-f)" = "$1" && authorized "$1"; then return 0; fi
+    done
+    return 1
+}
+
+verify_path(){
     sleep 1
     radio_ok
     echo "$(stamp) authenticated four-address uplink"
@@ -300,17 +329,25 @@ switch_link(){
         sleep 1
     done
     sh mesh.sh health
-    touch candidate
-    trap - EXIT
-    echo "$(stamp) tagged client bridge verified"
 }
 
 recent_inform(){
     test -s inform || return 1
-    read -r last traffic <inform
+    read -r last traffic source <inform || return 1
+    if test -e parents && test "$source" != "$peer"; then return 1; fi
     case "$last" in ''|*[!0-9]*) return 1 ;; esac
     age=$(($(stamp)-last))
     test "$age" -ge 0 && test "$age" -le 90
+}
+
+stop_worker(){
+    if test -f trial.pid && test ! -d recovering; then
+        worker=$(cat trial.pid)
+        if test -r "/proc/$worker/comm" && test "$(cat "/proc/$worker/comm")" = sh &&
+            test "$(readlink "/proc/$worker/cwd")" = "$work"; then
+            kill -TERM "$worker"
+        fi
+    fi
 }
 
 supervise(){
@@ -318,13 +355,7 @@ supervise(){
     touch ready
     while test -e armed && test ! -f candidate; do
         if test "$(stamp)" -ge "$deadline" || test -f stop; then
-            if test -f trial.pid && test ! -d recovering; then
-                worker=$(cat trial.pid)
-                if test -r "/proc/$worker/comm" && test "$(cat "/proc/$worker/comm")" = sh &&
-                    test "$(readlink "/proc/$worker/cwd")" = "$work"; then
-                    kill -TERM "$worker"
-                fi
-            fi
+            stop_worker
             restore
             return
         fi
@@ -335,6 +366,7 @@ supervise(){
     first_inform=$(($(stamp)+100))
     good=0
     failures=0
+    changed=0
     while test -e armed; do
         if test -f stop || { test ! -f active && test "$(stamp)" -ge "$deadline"; }; then
             restore
@@ -344,13 +376,29 @@ supervise(){
             restore
             return
         fi
-        if sh mesh.sh health && { test "$(stamp)" -lt "$first_inform" || recent_inform; }; then
-            failures=0
-            good=$((good+1))
+        if sh mesh.sh health; then
+            if test "$(stamp)" -lt "$first_inform" || recent_inform; then
+                failures=0
+                good=$((good+1))
+            else
+                good=0
+                failures=$((failures+1))
+                if test "$failures" -ge 3; then restore; return; fi
+            fi
         else
             good=0
             failures=$((failures+1))
-            if test "$failures" -ge 3; then restore; return; fi
+        fi
+        if test "$failures" -ge 3 || { test -f change && test -f parents && test -f active; }; then
+            if test -f parents && test -f active &&
+                { test -f change || test "$changed" = 0 || test "$(stamp)" -ge "$((changed+300))"; } &&
+                watch_change; then
+                good=0
+                failures=0
+            else
+                restore
+                return
+            fi
         fi
         if test ! -f active && test "$good" -ge 3 && recent_inform; then
             if test "$(cat mode)" = boot || { test -f approved && test "$traffic" = true; }; then
@@ -364,8 +412,13 @@ supervise(){
     done
 }
 
+if test -f parents; then
+    . ./parents.sh
+fi
+
 case "${1:-}" in
     run) switch_link ;;
+    change) test -f parents; change_parent ;;
     timer)
         trap restore EXIT
         trap 'exit 1' INT TERM
