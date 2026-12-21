@@ -1,0 +1,23 @@
+# Passive airtime surveys
+
+The agent reads the RT-AC86U's channel interference monitor (CHANIM). Monitoring alone reads the existing driver cache. It never requests a channel change. UniFi Network can hide its scan controls for a wireless uplink. A local survey still populates the radio tables.
+
+## Run one survey
+
+On the router, in the installation directory, run `./agent -survey` to take new measurements. It runs locally and prints progress without contacting a controller. The next normal inform reads the results. Use `./agent -check` to inspect counts and the oldest sample without starting a scan.
+
+For controller requests, start the paired agent with `-allow-survey` or create `survey.enabled` in the installation directory before startup. A paired agent with this permission also accepts `SIGUSR1` for a full survey. Confirm the running executable with `readlink /proc/<pid>/exe` before using `kill -USR1 <pid>`. Remove the marker and restart the agent to revoke the permission.
+
+## What happens on the radios
+
+Each visit uses a 35 ms passive dwell on one driver-approved channel. Visits are spaced at least one second apart. No probes are sent. The home channel is already measured continuously. A survey checks the gateway, parent authorization, channels, client lists and both broadcasts before and after each visit. A change or missing fresh measurement stops the sweep. The agent requests a scan abort on timeout. A process lock keeps surveys and radio provisioning apart. The router can pause data briefly during each visit. A driver or kernel hang can still require local recovery.
+
+The agent accepts authenticated `spectrum-scan`, `quick-scan` and `scan_band` requests. A quick scan selects a band. The driver supplies the legal channel list. Remote requests are limited to one every five minutes. A complete spectrum or quick scan publishes the radio tables before sending the completion event. Partial readings can appear without a completion event.
+
+## Interpret the results
+
+Use the Network application’s Airtime view or `stat/spectrum-scan/<device-mac>` under the site's classic API. Each measured 20 MHz channel contributes to the width tabs that the driver supports. Wider tabs group these samples by block center. They are derived from individual channel observations. One unit tested with 13 legal 2.4 GHz channels and 16 legal 5 GHz channels produced 26 and 42 width rows respectively. Permitted channels depend on the radio and regulatory domain.
+
+Utilization and interference are percentages from short observations. The driver reports airtime, independent of how many nearby SSIDs were visible. It cannot provide a continuous FFT trace or identify the device producing non-Wi-Fi energy. Readings older than 24 hours and uninitialized samples are omitted. The age sent for a radio is the oldest included sample, measured against the driver clock. A scan on the current uplink does not create an independent backhaul.
+
+The [openUF protocol notes](https://github.com/yesrab/openUF/blob/21505ccca65862301915c084b91b7e8078691d45/PROTOCOL-VALIDATION.md) describe the table, units and completion event. The field layout follows Broadcom's [impl51 channel statistics](https://github.com/bl4ko/asuswrt-merlin-ac86u/blob/cb964e6e04eedbf728b812fad8ed266c43d22c48/release/src-rt-5.02hnd/bcmdrivers/broadcom/net/wl/impl51/main/src/include/wlioctl.h).

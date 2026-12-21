@@ -15,11 +15,11 @@ Monitor an ASUS RT-AC86U repeater in UniFi Network while keeping Asuswrt-Merlin 
 | Wireless uplink | Parent AP, signal, link rates and traffic with an optional local BSSID map |
 | Air Stats | Per-band packets, bytes, drops, retries, power target and channel utilization |
 | Wi-Fi Experience | Estimated client, radio and device scores from measured signal, rates, retries and drops |
-| Spectrum | Passive readings on the active primary 20 MHz channels only |
+| AirView | CHANIM airtime and interference for measured channels. Opt-in passive surveys on both bands, one channel at a time |
 | Radio controls | Opt-in 2.4 GHz channels 1, 6 or 11 at 20 MHz, 6–14 dBm power cap and 802.11v BSS Transition |
 | Additional controls | Experimental SSID visibility and intra-BSS isolation, separately opt-in and tested with mocks |
 | Direct PSTA | Optional two-layer driver configuration, supervised recovery to Merlin's wireless bridge |
-| Native UniFi mesh, 802.11r, verified 802.11k neighbor lists, full RF sweeps | Unsupported |
+| Native UniFi mesh, 802.11r, verified 802.11k neighbor lists, raw RF spectrum analysis | Unsupported |
 | VLAN trunking, extra SSIDs, password provisioning, firmware upgrades and remote resets | Unsupported |
 
 The 5 GHz client radio shares a channel with its wireless parent. PSTA addresses MAC translation. It cannot provide independent airtime or force a client to roam. UniFi may associate a client with the parent AP because both devices see the same MAC.
@@ -40,7 +40,7 @@ The archive is `build/UniFi-Merlin-arm64.tar.gz`. For a read-only hardware check
 ./agent -check
 ```
 
-The check reads local status without sending data or changing radios. Review [security](SECURITY.md) before pairing. Follow [installation and recovery](docs/install.md) for a foreground trial, startup and removal. Start with monitoring. [PSTA](docs/psta.md) is a separate, disruptive experiment.
+The check reads local status without sending data or changing radios. Review [security](SECURITY.md) before pairing. Follow [installation and recovery](docs/install.md) for a foreground trial, startup and removal. Start with monitoring. [Passive channel surveys](docs/surveys.md) require a separate opt-in. [PSTA](docs/psta.md) is a disruptive experiment.
 
 ## Development
 

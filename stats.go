@@ -14,6 +14,7 @@ import (
 type telemetry struct {
 	parents map[string]string
 	streams [2]int
+	plans   [2][]block
 	cpu     cpuTime
 	bands   [2]airCounters
 }
@@ -151,13 +152,8 @@ func utilization(data string) map[string]any {
 		return nil
 	}
 	var total, tx, rx int
-	var noise int
 	for i := 1; i < len(columns); i++ {
 		switch columns[i] {
-		case "knoise":
-			if n, err := strconv.Atoi(values[i]); err == nil && n < 0 && n >= -127 {
-				noise = n
-			}
 		case "tx", "inbss", "obss", "nocat", "nopkt":
 			value, err := strconv.Atoi(values[i])
 			if err != nil || value < 0 || value > 100 {
@@ -177,33 +173,39 @@ func utilization(data string) map[string]any {
 	}
 	total = min(total, 100)
 	cu := map[string]any{"cu_total": total, "cu_self_tx": tx, "cu_self_rx": rx, "cu_interf": total - tx - rx}
-	if spec, err := strconv.ParseUint(values[0], 0, 16); err == nil && spec&0x3800 == 0x1000 && noise != 0 {
-		channel := int(spec & 255)
-		freq := 0
-		switch {
-		case spec&0xc000 == 0 && channel >= 1 && channel <= 13:
-			freq = 2407 + channel*5
-		case spec&0xc000 == 0xc000 && channel >= 36 && channel <= 177:
-			freq = 5000 + channel*5
-		}
-		if freq != 0 {
-			cu["spectrum_table"] = []map[string]int{{"channel": channel, "width": 20, "center_freq": freq, "interference": noise, "utilization": total}}
-		}
-	}
 	return cu
 }
 
-func radioMetrics(iface string, radio, stats map[string]any) {
-	if data, err := wl(iface, "chanim_stats"); err != nil {
-		log.Print(err)
-	} else if cu := utilization(data); cu != nil {
-		if rows, ok := cu["spectrum_table"].([]map[string]int); ok {
-			delete(cu, "spectrum_table")
-			if rows[0]["channel"] == radio["channel"] {
-				radio["spectrum_table"], radio["spectrum_table_time"] = rows, 0
-				stats["spectrum_table"], stats["spectrum_table_time"] = rows, 0
+func (t *telemetry) radioMetrics(index int, iface string, radio, stats map[string]any) {
+	if len(t.plans[index]) == 0 {
+		plan, err := loadPlan(iface)
+		if err != nil {
+			log.Print(err)
+		} else {
+			t.plans[index] = plan
+		}
+	}
+	home, _ := radio["channel"].(int)
+	samples, err := readChannelStats(iface)
+	var cu map[string]any
+	if sample, ok := samples[home]; ok {
+		cu = map[string]any{"cu_total": sample.tx + sample.rx + sample.other, "cu_self_tx": sample.tx, "cu_self_rx": sample.rx, "cu_interf": sample.other}
+		if rows, age := spectrumRows(home, samples, t.plans[index]); len(rows) > 0 {
+			for _, dst := range []map[string]any{radio, stats} {
+				dst["spectrum_table"], dst["spectrum_table_time"] = rows, age
 			}
 		}
+	} else {
+		if err != nil {
+			log.Print(err)
+		}
+		if data, err := wl(iface, "chanim_stats"); err != nil {
+			log.Print(err)
+		} else {
+			cu = utilization(data)
+		}
+	}
+	if cu != nil {
 		radio["athstats"] = cu
 		maps.Copy(stats, cu)
 	}

@@ -96,7 +96,7 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 			rstat["channel"] = channel
 			stats = append(stats, rstat)
 		}
-		radioMetrics(iface, radio, rstat)
+		metrics.radioMetrics(i, iface, radio, rstat)
 		if metrics.streams[i] == 0 {
 			metrics.streams[i] = radioStreams(iface)
 		}
@@ -105,7 +105,6 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 		}
 		if radio["spectrum_table"] != nil {
 			report["wifi_caps"] = 0x10
-			report["spectrum_scanning"] = false
 		}
 		status, err := wl(iface, "status")
 		if err != nil {
@@ -314,6 +313,17 @@ func checkHardware(s session, metrics *telemetry) error {
 	report, err := s.report(metrics)
 	if err != nil {
 		return err
+	}
+	for _, r := range report["radio_table"].([]map[string]any) {
+		if rows, ok := r["spectrum_table"].([]map[string]int); ok {
+			n := 0
+			for _, row := range rows {
+				if row["width"] == 20 {
+					n++
+				}
+			}
+			fmt.Printf("%s channel readings %d, width rows %d, oldest %v seconds\n", r["name"], n, len(rows), r["spectrum_table_time"])
+		}
 	}
 	fmt.Println("Local telemetry ready.")
 	if s.Key != factoryKey {

@@ -13,3 +13,4 @@ controller
 psta.enabled
 manage.enabled
 manage-bss.enabled
+survey.enabled
