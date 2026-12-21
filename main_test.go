@@ -5,6 +5,7 @@ import (
 	"compress/zlib"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -206,9 +207,11 @@ fi
 
 func TestSpectrumRefresh(t *testing.T) {
 	request := []byte(`{"_type":"cmd","cmd":"spectrum-scan"}`)
-	for _, s := range []session{{Key: factoryKey, GCM: true}, {Key: "paired"}, {Key: "paired", GCM: true}} {
+	const paired = "0123456789abcdef0123456789abcdef"
+	for _, s := range []session{{Key: factoryKey, GCM: true}, {Key: paired}, {Key: paired, GCM: true}, {Key: "invalid", GCM: true}} {
 		next, err := s.update(request)
-		if next != s || (err == errRefreshSpectrum) != (s.Key != factoryKey && s.GCM) {
+		var scan scanRequest
+		if next != s || errors.As(err, &scan) != (s.Key == paired && s.GCM) {
 			t.Fatal("incorrect scan dispatch")
 		}
 	}

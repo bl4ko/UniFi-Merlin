@@ -56,6 +56,8 @@ If you already have a hook, add a call to `/jffs/merlin-unifi/services-start` be
 
 ## 4. Optional management
 
+[Channel surveys](surveys.md) have a separate permission. They work with or without radio management.
+
 Monitoring is the default. Use `-manage` before the controller address in the foreground, or create `manage.enabled` in the installation directory before startup. The independent 2.4 GHz radio accepts fixed channels 1, 6 and 11 at 20 MHz. Auto leaves the current channel alone. Custom power sets a cap subject to driver limits. Auto releases the previous agent cap. Both client interfaces accept BSS Transition changes for a matching SSID.
 
 Only if you want UniFi to control SSID visibility and intra-BSS isolation as well, use both `-manage -manage-bss` or create both `manage.enabled` and `manage-bss.enabled`. These settings can hide a broadcast or change whether peers can communicate. Intra-BSS isolation does not enforce VLAN or guest-network isolation. Verify `wl -i eth5 closed`, `wl -i eth5 ap_isolate` and the same commands on wl1.1. These controls have only been tested with simulated writes.

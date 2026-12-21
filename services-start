@@ -10,6 +10,7 @@ fi
 exec 9>/tmp/merlin-unifi.lock
 flock -n 9 || exit 0
 set -- "$address" /jffs/merlin-unifi/pairing.json
+if test -f survey.enabled; then set -- -allow-survey "$@"; fi
 if test -f manage.enabled; then
     set -- -manage "$@"
     if test -f manage-bss.enabled; then set -- -manage-bss "$@"; fi

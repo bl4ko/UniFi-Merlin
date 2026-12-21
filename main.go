@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -60,6 +62,9 @@ func (s session) save(path string) error {
 func (s session) update(body []byte) (session, error) {
 	var r struct {
 		Command    string `json:"cmd"`
+		Band       string `json:"band"`
+		ScanBand   *int   `json:"scan-band"`
+		MAC        string `json:"mac"`
 		Type       string `json:"_type"`
 		System     string `json:"system_cfg"`
 		Management string `json:"mgmt_cfg"`
@@ -70,8 +75,8 @@ func (s session) update(body []byte) (session, error) {
 	}
 	switch r.Type {
 	case "cmd":
-		if r.Command == "spectrum-scan" && s.GCM && s.Key != factoryKey {
-			return s, errRefreshSpectrum
+		if s.GCM && validKey(s.Key) && (r.MAC == "" || strings.EqualFold(r.MAC, s.MAC)) {
+			return s, scanCommand(r.Command, r.Band, r.ScanBand)
 		}
 		return s, errors.New("unsupported controller command")
 	case "noop":
@@ -120,8 +125,6 @@ func (s session) update(body []byte) (session, error) {
 	}
 }
 
-var errRefreshSpectrum = errors.New("refresh current channel readings")
-
 var client = http.Client{Transport: &http.Transport{DisableCompression: true}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func (s session) exchange(state map[string]any) (session, error) {
@@ -164,14 +167,28 @@ func (s session) exchange(state map[string]any) (session, error) {
 }
 
 func main() {
+	localScan := flag.Bool("survey", false, "run one guarded passive survey locally without sending an inform")
+	remoteScan := flag.Bool("allow-survey", false, "accept authenticated requests for guarded passive surveys")
 	manage := flag.Bool("manage", false, "apply supported controller settings to the radios")
 	bss := flag.Bool("manage-bss", false, "also apply SSID visibility and client isolation (requires -manage)")
 	check := flag.Bool("check", false, "read local hardware and report readiness without contacting a controller")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
+		fmt.Fprintln(os.Stderr, "usage: agent -survey | agent -check [CONTROLLER_IPV4 STATE_FILE] | agent [-allow-survey] [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if *localScan {
+		if flag.NArg() != 0 || *manage || *bss || *remoteScan || *check {
+			log.Fatal("-survey must be used alone")
+		}
+		if err := localSurvey(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *remoteScan && *check {
+		log.Fatal("-allow-survey cannot be combined with -check")
+	}
 	if *bss && !*manage {
 		log.Fatal("-manage-bss requires -manage")
 	}
@@ -209,7 +226,7 @@ func main() {
 		log.Fatal(err)
 	}
 	var applied session
-	var lastRefresh time.Time
+	scans := surveyController{enabled: *remoteScan}
 	var metrics telemetry
 	parents, err := os.ReadFile(filepath.Join(filepath.Dir(path), "parents.json"))
 	if err == nil {
@@ -225,16 +242,36 @@ func main() {
 		}
 		return
 	}
+	scanSignal := make(chan os.Signal, 1)
+	signal.Notify(scanSignal, syscall.SIGUSR1)
 	for {
+		select {
+		case <-scanSignal:
+			if scans.enabled && s.GCM && validKey(s.Key) {
+				if err := scans.start(scanRequest{command: "spectrum-scan"}); err != nil {
+					log.Print(err)
+				}
+			}
+		default:
+		}
 		state, err := s.report(&metrics)
 		if err == nil {
 			var next session
+			notifying := scans.decorate(state)
 			next, err = s.exchange(state)
-			if errors.Is(err, errRefreshSpectrum) && time.Since(lastRefresh) > 15*time.Second {
-				lastRefresh = time.Now()
-				continue
+			var request scanRequest
+			if errors.As(err, &request) {
+				if err = scans.start(request); err == nil {
+					continue
+				}
 			}
-			if err == nil && *manage && next.GCM && next.Key != factoryKey && next != applied {
+			if err == nil {
+				if notifying {
+					scans.notification = nil
+				}
+				scans.publish = false
+			}
+			if err == nil && *manage && scans.job == nil && next.GCM && next.Key != factoryKey && next != applied {
 				if err = next.apply(s.PowerDBM, *bss); err == nil {
 					applied = next
 				}
@@ -252,10 +289,17 @@ func main() {
 			}
 		}
 		if err != nil {
+			if scans.job != nil {
+				err = errors.Join(err, scans.job.lock.Close())
+				scans.job = nil
+			}
 			log.Print(err)
 		} else {
 			log.Print("inform accepted")
 		}
-		time.Sleep(15 * time.Second)
+		if err == nil && scans.notification != nil {
+			continue
+		}
+		scans.wait(15 * time.Second)
 	}
 }

@@ -58,21 +58,9 @@ func TestCPU(t *testing.T) {
 	}
 }
 
-func TestSpectrumSample(t *testing.T) {
-	for _, tc := range []struct {
-		spec     string
-		ch, freq int
-	}{{"0x1006", 6, 2437}, {"0xd024", 36, 5180}, {"0xd826", 0, 0}} {
-		got := utilization("chanspec tx inbss obss nocat nopkt knoise\n" + tc.spec + " 2 3 4 0 1 -89")
-		rows, ok := got["spectrum_table"].([]map[string]int)
-		if tc.ch == 0 {
-			if ok {
-				t.Fatal("unsupported chanspec reported")
-			}
-			continue
-		}
-		if !ok || len(rows) != 1 || rows[0]["channel"] != tc.ch || rows[0]["center_freq"] != tc.freq || rows[0]["width"] != 20 || rows[0]["utilization"] != 10 || rows[0]["interference"] != -89 {
-			t.Fatal(rows)
-		}
+func TestFallbackUtilization(t *testing.T) {
+	got := utilization("chanspec tx inbss obss nocat nopkt knoise\n0x1006 2 3 4 0 1 -89")
+	if got["cu_total"] != 10 || got["cu_interf"] != 5 {
+		t.Fatal(got)
 	}
 }

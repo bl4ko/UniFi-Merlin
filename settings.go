@@ -19,6 +19,11 @@ func (s session) apply(previousPower int, manageBSS bool) error {
 	if !s.GCM || s.Key == factoryKey || nvram("wlc_band") != "1" || nvram("wl0_ifname") != "eth5" {
 		return nil
 	}
+	lock, err := lockRadio()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	for i, iface := range []string{"eth5", "wl1.1"} {
 		w := s.WLAN[i]
 		prefix := []string{"wl0", "wl1.1"}[i]

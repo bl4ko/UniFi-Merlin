@@ -9,7 +9,7 @@ The agent sends an inform about every 15 seconds to the configured controller. A
 - A PSTA uplink often carries management data on a virtual station while the physical station sees basic-rate frames. When a single active proxy matches the LAN MAC and is authorized on the current parent, the agent uses its last TX and RX rates. Those rates describe the sampled link. Actual throughput depends on airtime and retransmissions.
 - Retries and unicast successes accumulate from authorized clients in memory. Frames between the last poll and disassociation can be missed. Restarting the process resets the baseline. UniFi calculates deltas and cannot reconstruct missing history. Check `stat.wireless.by_radio_name` in the device API or `wirelessBySiteByDevice` in Network 11 history.
 - Wi-Fi Experience estimates use signal-to-noise ratio, last link rates, and unicast retries and drops in the last completed minute. The agent omits clients without signal measurements from the average. Merlin lacks equivalent TCP and Wi-Fi latency metrics. See [openUF's legacy thresholds](https://github.com/yesrab/openUF/blob/21505ccca65862301915c084b91b7e8078691d45/openuf/satisfaction.lua).
-- Spectrum rows come from passive `wl chanim_stats` readings. The primary 20 MHz sample may be narrower than the negotiated channel. Utilization is a percentage. The interference field carries the noise floor in dBm. The agent refreshes those readings on a spectrum request and never marks a full sweep complete.
+- [AirView](surveys.md) uses Broadcom CHANIM v2 via a read-only ARM64 ioctl. The command-line tool only returns the primary channel. Interference is the share of airtime attributed to other BSSs, uncategorized frames and non-packet energy. The noise floor is measured in dBm and never sent as a percentage.
 - UniFi can count a proxy as a client of the parent. Check the ASUS association table before treating a controller roam event as a physical handoff.
 
 ## Validation boundaries
@@ -21,7 +21,7 @@ The initial implementation was tested with a simulated router against UniFi Netw
 | Area | What is missing |
 | --- | --- |
 | Native mesh | Compatible four-address bridging on both ends, parent selection, failover and loop prevention. A DWDS capability flag is insufficient. |
-| AirView | A verified driver path for off-channel measurements without dropping the only uplink. The current driver exposes primary-channel observations only. |
+| AirView | Raw spectral data and non-Wi-Fi signal classification are unavailable. Some controller versions disable scan buttons for a wireless uplink. |
 | Multiple networks | A verified VLAN transport and isolation tests before provisioning guest, IoT or management broadcasts. |
 | SSID or key changes | Transactional rotation of the shared client and uplink credentials with independent recovery. |
 | Roaming | Verified neighbor-report delivery and a compatible fast-transition implementation. BSS Transition alone leaves roaming decisions to clients. |
