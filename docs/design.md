@@ -1,0 +1,29 @@
+# Implementation and validation
+
+The agent sends an inform about every 15 seconds to the configured controller. A new device uses the UniFi bootstrap exchange. The assigned pairing key is bound locally to the controller address and LAN MAC. A controller response can supply settings for matching SSIDs. Commands to flash, reset or run arbitrary programs have no handler. Monitoring works independently of PSTA.
+
+## Reading the numbers
+
+- Air Stats uses the client-facing interfaces in `/proc/net/dev`. On the repeated band the physical interface carries the backhaul. The agent reports that traffic separately to avoid counting the same packet twice.
+- Retries and unicast successes accumulate from authorized clients in memory. Frames between the last poll and disassociation can be missed. Restarting the process resets the baseline. UniFi calculates deltas and cannot reconstruct missing history. Check `stat.wireless.by_radio_name` in the device API or `wirelessBySiteByDevice` in Network 11 history.
+- Wi-Fi Experience estimates use signal-to-noise ratio, last link rates, and unicast retries and drops in the last completed minute. The agent omits clients without signal measurements from the average. Merlin lacks equivalent TCP and Wi-Fi latency metrics. See [openUF's legacy thresholds](https://github.com/yesrab/openUF/blob/21505ccca65862301915c084b91b7e8078691d45/openuf/satisfaction.lua).
+- Spectrum rows come from passive `wl chanim_stats` readings. The primary 20 MHz sample may be narrower than the negotiated channel. Utilization is a percentage. The interference field carries the noise floor in dBm. The agent refreshes those readings on a spectrum request and never marks a full sweep complete.
+- UniFi can count a proxy as a client of the parent. Check the ASUS association table before treating a controller roam event as a physical handoff.
+
+## Validation boundaries
+
+The initial implementation was tested with a simulated router against UniFi Network 10.6 and with an RT-AC86U against Network 11. The public build adds compatibility checks, monitoring by default and opt-in BSS controls. Hardware checks read local driver state. Automated tests cover the inform exchange, malformed packets, radio parsing, counter resets, control boundaries, startup and fallback. An isolated boot test cannot establish recovery after a real outage.
+
+## Limitations and future work
+
+| Area | What is missing |
+| --- | --- |
+| Native mesh | Compatible four-address bridging on both ends, parent selection, failover and loop prevention. A DWDS capability flag is insufficient. |
+| AirView | A verified driver path for off-channel measurements without dropping the only uplink. The current driver exposes primary-channel observations only. |
+| Multiple networks | A verified VLAN transport and isolation tests before provisioning guest, IoT or management broadcasts. |
+| SSID or key changes | Transactional rotation of the shared client and uplink credentials with independent recovery. |
+| Roaming | Verified neighbor-report delivery and a compatible fast-transition implementation. BSS Transition alone leaves roaming decisions to clients. |
+| Administration | Locate LED, client policies, minimum RSSI, steering, restart and signed agent upgrades require device-specific safeguards. |
+| Firmware | The package installs on JFFS. A distributable firmware build requires a matching toolchain and a separate review of vendor redistribution rights. |
+
+Please report hardware results with model, driver versions and redacted symptoms. Never upload router backups or pairing files.

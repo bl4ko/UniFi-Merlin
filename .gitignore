@@ -1,0 +1,15 @@
+/build/
+/agent
+/dhdmode
+/UniFi-Merlin
+*.log
+*.key
+*.pem
+.env
+.DS_Store
+pairing.json
+parents.json
+controller
+psta.enabled
+manage.enabled
+manage-bss.enabled

@@ -1,0 +1,255 @@
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Public UniFi bootstrap value used by unpaired devices. It cannot authenticate a controller.
+const factoryKey = "ba86f2bbe107c7c57eb5f2690775c712"
+
+type session struct {
+	Controller string
+	MAC        string
+	Key        string
+	GCM        bool
+	WLAN       [2]wlan
+	Channel    int
+	PowerDBM   int
+	Version    string
+}
+
+func validKey(key string) bool {
+	b, err := hex.DecodeString(key)
+	return err == nil && len(b) == 16 && !strings.EqualFold(key, factoryKey)
+}
+
+func (s session) save(path string) error {
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".pair-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), path)
+}
+
+func (s session) update(body []byte) (session, error) {
+	var r struct {
+		Command    string `json:"cmd"`
+		Type       string `json:"_type"`
+		System     string `json:"system_cfg"`
+		Management string `json:"mgmt_cfg"`
+		Version    string `json:"cfgversion"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return s, errors.New("invalid controller response")
+	}
+	switch r.Type {
+	case "cmd":
+		if r.Command == "spectrum-scan" && s.GCM && s.Key != factoryKey {
+			return s, errRefreshSpectrum
+		}
+		return s, errors.New("unsupported controller command")
+	case "noop":
+		return s, nil
+	case "setparam":
+		next := s
+		if r.System != "" {
+			next.WLAN, next.Channel, next.PowerDBM = parseSettings(r.System, nvram("wlc_ssid"))
+			if s.Key == factoryKey || !s.GCM {
+				next.Channel = 0
+				next.PowerDBM = 0
+				for i := range next.WLAN {
+					w := next.WLAN[i]
+					next.WLAN[i] = wlan{SSID: w.SSID, ID: w.ID}
+				}
+			}
+		}
+		for _, line := range strings.Split(r.Management, "\n") {
+			name, value, ok := strings.Cut(strings.TrimSuffix(line, "\r"), "=")
+			if !ok {
+				continue
+			}
+			switch name {
+			case "authkey":
+				if s.Key == factoryKey {
+					if !validKey(value) {
+						return s, errors.New("invalid adoption key")
+					}
+					next.Key = value
+				}
+			case "use_aes_gcm":
+				next.GCM = s.GCM || value == "true"
+			case "cfgversion":
+				next.Version = value
+			}
+		}
+		if r.Version != "" {
+			next.Version = r.Version
+		}
+		if next.Key == factoryKey {
+			return s, errors.New("awaiting adoption key")
+		}
+		return next, nil
+	default:
+		return s, errors.New("unsupported controller command")
+	}
+}
+
+var errRefreshSpectrum = errors.New("refresh current channel readings")
+
+var client = http.Client{Transport: &http.Transport{DisableCompression: true}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func (s session) exchange(state map[string]any) (session, error) {
+	key, err := hex.DecodeString(s.Key)
+	if err != nil || len(key) != 16 {
+		return s, errors.New("invalid local key")
+	}
+	mac, err := net.ParseMAC(s.MAC)
+	if err != nil || len(mac) != 6 {
+		return s, errors.New("invalid device address")
+	}
+	data, err := json.Marshal(state)
+	if err != nil {
+		return s, err
+	}
+	wire, err := packet(mac, key, data, s.GCM)
+	if err != nil {
+		return s, err
+	}
+	resp, err := client.Post(s.Controller, "application/x-binary", bytes.NewReader(wire))
+	if err != nil {
+		return s, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == 404 && s.Key == factoryKey {
+		return s, errors.New("pending adoption")
+	}
+	if resp.StatusCode != 200 {
+		return s, fmt.Errorf("controller HTTP %d", resp.StatusCode)
+	}
+	raw, err := bounded(resp.Body)
+	if err != nil {
+		return s, err
+	}
+	decoded, err := unpack(raw, key, s.GCM)
+	if err != nil {
+		return s, err
+	}
+	return s.update(decoded)
+}
+
+func main() {
+	manage := flag.Bool("manage", false, "apply supported controller settings to the radios")
+	bss := flag.Bool("manage-bss", false, "also apply SSID visibility and client isolation (requires -manage)")
+	check := flag.Bool("check", false, "read local hardware and report readiness without contacting a controller")
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: agent -check | agent [-manage [-manage-bss]] CONTROLLER_IPV4 STATE_FILE")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	if *bss && !*manage {
+		log.Fatal("-manage-bss requires -manage")
+	}
+	if *check && flag.NArg() == 0 && !*manage {
+		if err := checkHardware(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if flag.NArg() != 2 || *check {
+		flag.Usage()
+		os.Exit(2)
+	}
+	ip, err := netip.ParseAddr(flag.Arg(0))
+	if err != nil || !ip.Is4() || !ip.IsPrivate() {
+		log.Fatal("expected private controller IPv4")
+	}
+	if nvram("productid") != "RT-AC86U" || nvram("wl1_mode") != "wet" || nvram("wlc_band") != "1" {
+		log.Fatal("expected RT-AC86U in 5 GHz repeater mode")
+	}
+	addr := nvram("lan_hwaddr")
+	if addr == "" {
+		addr = nvram("et0macaddr")
+	}
+	s := session{Controller: "http://" + ip.String() + ":8080/inform", MAC: strings.ToLower(addr), Key: factoryKey}
+	path := flag.Arg(1)
+	data, err := os.ReadFile(path)
+	if err == nil {
+		var saved session
+		if json.Unmarshal(data, &saved) != nil || saved.MAC != s.MAC || saved.Controller != s.Controller || !validKey(saved.Key) {
+			log.Fatal("invalid or mismatched pairing")
+		}
+		s = saved
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Fatal(err)
+	}
+	var applied session
+	var lastRefresh time.Time
+	var metrics telemetry
+	parents, err := os.ReadFile(filepath.Join(filepath.Dir(path), "parents.json"))
+	if err == nil {
+		if err = json.Unmarshal(parents, &metrics.parents); err != nil {
+			log.Fatal("invalid wireless parent map")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Fatal(err)
+	}
+	for {
+		state, err := s.report(&metrics)
+		if err == nil {
+			var next session
+			next, err = s.exchange(state)
+			if errors.Is(err, errRefreshSpectrum) && time.Since(lastRefresh) > 15*time.Second {
+				lastRefresh = time.Now()
+				continue
+			}
+			if err == nil && *manage && next.GCM && next.Key != factoryKey && next != applied {
+				if err = next.apply(s.PowerDBM, *bss); err == nil {
+					applied = next
+				}
+			}
+			if err == nil && next != s {
+				if err = next.save(path); err != nil {
+					log.Fatal(err)
+				}
+				pairing := s.Key == factoryKey
+				s = next
+				if pairing {
+					log.Print("received adoption key")
+					continue
+				}
+			}
+		}
+		if err != nil {
+			log.Print(err)
+		} else {
+			log.Print("inform accepted")
+		}
+		time.Sleep(15 * time.Second)
+	}
+}

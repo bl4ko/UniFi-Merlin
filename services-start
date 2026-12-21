@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+umask 077
+cd /jffs/merlin-unifi
+test -s pairing.json
+read -r address < controller
+if test -f psta.enabled; then
+    nohup sh ./trial.sh boot </dev/null >/tmp/merlin-psta-boot.log 2>&1 &
+fi
+exec 9>/tmp/merlin-unifi.lock
+flock -n 9 || exit 0
+set -- "$address" /jffs/merlin-unifi/pairing.json
+if test -f manage.enabled; then
+    set -- -manage "$@"
+    if test -f manage-bss.enabled; then set -- -manage-bss "$@"; fi
+fi
+nohup ./agent "$@" </dev/null >/dev/null 2>&1 &
