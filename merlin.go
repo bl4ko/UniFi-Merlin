@@ -123,15 +123,13 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 		}
 		radios = append(radios, radio)
 		if uplink == strconv.Itoa(i) && len(metrics.parents) > 0 {
-			link, err := metrics.uplinkStats(iface, dev.HardwareAddr.String(), s.MAC, shared, interfaceStats(string(netdev), iface))
+			link, err := metrics.uplinkStats(iface, dev.HardwareAddr.String(), s.MAC, s.mesh, shared, interfaceStats(string(netdev), iface))
 			if err != nil {
 				log.Print(err)
 			} else {
 				report["uplink"] = iface
-				if bssid, ok := link["uplink_bssid"].(string); ok {
-					report["uplink_bssid"] = bssid
-					delete(link, "uplink_bssid")
-				}
+				report["uplink_bssid"] = link["uplink_bssid"]
+				delete(link, "uplink_bssid")
 				vaps = append(vaps, link)
 			}
 		}
