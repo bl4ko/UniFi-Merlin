@@ -2,7 +2,7 @@
 
 ## 1. Check the router
 
-Use a private working directory on a trusted workstation. Build from a reviewed commit. The controller must be reachable from the router at its private IPv4 address on TCP 8080. This release expects a WPA2/AES repeater, eth5 for 2.4 GHz, eth6 for the 5 GHz parent, wl1.1 for 5 GHz clients, and br0 for management.
+Use a private working directory on a trusted workstation. Build from a reviewed commit or verify a release checksum. For mesh, use the [mesh bundle](mesh.md) and substitute its filename below. The controller must be reachable from the router at its private IPv4 address on TCP 8080. This release expects a WPA2/AES repeater, eth5 for 2.4 GHz, eth6 for the 5 GHz parent, wl1.1 for 5 GHz clients, and br0 for management.
 
 On the workstation, set ROUTER to your verified SSH alias. Check space on JFFS first. This example creates a new directory and stops if one already exists.
 
@@ -21,6 +21,10 @@ umask 077
 chown 0:0 agent dhdmode services-start trial.sh LICENSE NOTICE SHA256SUMS
 chmod 700 agent dhdmode services-start
 chmod 600 trial.sh LICENSE NOTICE SHA256SUMS
+if test -f mesh.sh; then
+    chown 0:0 mesh.sh mesh-profile mesh-radio
+    chmod 700 mesh.sh mesh-profile mesh-radio
+fi
 ./agent -check
 ```
 
@@ -66,8 +70,8 @@ The optional broadcast controls require both `-manage -manage-bss` or both `mana
 
 The agent reads the supported changes first, then verifies each write, the parent and gateway, both broadcasts and the client lists. If a write, readback, link check or pairing save fails, the agent attempts to restore the prior runtime values in reverse order. A terminated process or a hung kernel can prevent rollback. Inspect `wl -i eth5 dtim` and the `closed`, `proxy_arp` and `wnm` values on eth5 and wl1.1. For client isolation use `dhd -i eth5 ap_isolate` and `dhd -i wl1.1 ap_isolate`. Firmware value `wl -i eth5 ap_isolate` must stay at 1 on this build. It sends traffic to the host driver, where 0 allows forwarding and 1 requests isolation. Do not rely on the flag alone for security between untrusted clients. A local test verified DTIM, visibility and proxy ARP readback and restoration on the 2.4 GHz radio. U-APSD changes required bringing the radio down and are excluded.
 
-The agent acknowledges supported settings after a successful transaction. UniFi can still show a matching configuration version for unsupported settings. No controller change writes NVRAM. Supported radio settings are reapplied after startup. Removing opt-in files takes effect when the agent restarts. It does not undo previously applied runtime values.
+The agent acknowledges supported settings after a successful transaction. UniFi can still show a matching configuration version for unsupported settings. Radio management uses runtime driver calls and rechecks the configuration every minute. Mesh enrollment separately updates temporary uplink variables as described in [mesh security](mesh.md#security-and-recovery). Removing opt-in files takes effect when the agent restarts. It does not undo previously applied runtime values.
 
 ## Removal
 
-If PSTA is active, [disable it first](psta.md). Remove only the startup call or hook you installed. Stop the exact agent process after confirming its executable path. Restore desired radio settings through Merlin. Forget the device in UniFi before deleting its private pairing file and the installation directory. The agent deliberately ignores remote reset and upgrade commands.
+If [mesh](mesh.md#security-and-recovery) or [PSTA](psta.md) is active, disable it first. Remove only the startup call or hook you installed. Stop the exact agent process after confirming its executable path. Restore desired radio settings through Merlin. Forget the device in UniFi before deleting its private pairing file and the installation directory. The agent deliberately ignores remote reset and upgrade commands.

@@ -1,6 +1,7 @@
 #include <linux/sockios.h>
 #include <net/if.h>
 #include <signal.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -43,8 +44,8 @@ static int setting(int fd, const char *name, bool write_mode, uint32_t *value) {
     return 0;
 }
 
-static int switch_mode(int fd, bool proxy) {
-    uint32_t off = 0, on = 1;
+static int switch_mode(int fd, bool proxy, bool bridge) {
+    uint32_t off = 0, on = bridge ? 0 : 1;
     int rc = setting(fd, proxy ? "wet" : "psta", true, &off);
     if (rc && proxy)
         return rc;
@@ -70,20 +71,23 @@ int main(int argc, char **argv) {
     }
     bool proxy = !strcmp(argv[1], "trial");
     bool read_only = !strcmp(argv[1], "status");
-    if (!proxy && !read_only && strcmp(argv[1], "restore"))
+    bool bridge = !strcmp(argv[1], "bridge");
+    if (bridge && (access("armed", F_OK) || access("/sys/class/net/eth6", F_OK) || !access("/sys/class/net/eth6/brport", F_OK) || errno != ENOENT))
+        return 2;
+    if (!proxy && !read_only && !bridge && strcmp(argv[1], "restore"))
         return 2;
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) {
         perror("socket");
         return 1;
     }
-    int rc = read_only ? 0 : switch_mode(fd, proxy);
+    int rc = read_only ? 0 : switch_mode(fd, proxy, bridge);
     uint32_t wet, psta;
     if (setting(fd, "wet", false, &wet) || setting(fd, "psta", false, &psta)) {
         rc = 1;
     } else {
         printf("wet=%u psta=%u\n", wet, psta);
-        if (!read_only && (wet != !proxy || psta != proxy))
+        if (!read_only && (wet != (!proxy && !bridge) || psta != proxy))
             rc = 1;
     }
     close(fd);

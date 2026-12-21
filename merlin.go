@@ -128,6 +128,10 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 				log.Print(err)
 			} else {
 				report["uplink"] = iface
+				if bssid, ok := link["uplink_bssid"].(string); ok {
+					report["uplink_bssid"] = bssid
+					delete(link, "uplink_bssid")
+				}
 				vaps = append(vaps, link)
 			}
 		}
@@ -177,6 +181,13 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 	}
 	if overall.count > 0 {
 		report["satisfaction"] = overall.mean()
+	}
+	if s.mesh != nil {
+		caps, _ := report["wifi_caps"].(int)
+		report["wifi_caps"] = caps | 0x801
+		if s.mesh.action != "" && s.mesh.profile == "" {
+			report["cfgversion"] = ""
+		}
 	}
 	report["radio_table"] = radios
 	if len(stats) > 0 {

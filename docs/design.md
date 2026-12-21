@@ -1,6 +1,6 @@
 # Implementation and validation
 
-The agent sends an inform about every 15 seconds to the configured controller. A new device uses the UniFi bootstrap exchange. The assigned pairing key is bound locally to the controller address and LAN MAC. A controller response can supply settings for matching SSIDs. Commands to flash, reset or run arbitrary programs have no handler. Monitoring works independently of PSTA.
+The agent sends an inform about every 15 seconds to the configured controller. A new device uses the UniFi bootstrap exchange. The assigned pairing key is bound locally to the controller address and LAN MAC. A controller response can supply settings for matching SSIDs. Commands to flash, reset or run arbitrary programs have no handler. Monitoring works with Merlin’s built-in wireless bridge, PSTA or the mesh uplink.
 
 ## Reading the numbers
 
@@ -17,15 +17,17 @@ The agent sends an inform about every 15 seconds to the configured controller. A
 
 The initial implementation was tested with a simulated router against UniFi Network 10.6 and with an RT-AC86U against Network 11. The public ARM64 build has also run on an RT-AC86U paired with Network 11. The controller stored 68 spectrum rows with percentage values and recorded a complete locally requested sweep. The controller rejected both of its scan commands with `InvalidTarget` on this wireless uplink. Hardware checks read local driver state. Automated tests cover the inform exchange, malformed packets, radio parsing, counter resets, control boundaries, startup and fallback. An isolated boot test cannot establish recovery after a real outage.
 
+The [mesh pilot](mesh.md) used the controller-provisioned 5 GHz mesh profile, Broadcom DWDS and a single tagged VLAN. Two synthetic MACs each received three ARP replies. An independent LAN observation matched the Ethernet and ARP sender addresses for both test identities and two real clients. Both clients exchanged unicast data. Network reported `uplink.is_mesh_v3=true` and the correct parent. The U7 parent’s separate downlink list stayed empty. The ASUS reported an active DWDS station even though the physical interface’s `wds_type` was 0.
+
 ## Limitations and future work
 
 | Area | What is missing |
 | --- | --- |
-| Native mesh | Compatible four-address bridging on both ends, parent selection, failover and loop prevention. A DWDS capability flag is insufficient. |
+| Native mesh | Automatic parent selection, multi-hop links, wired failover and a hardware reboot test. Disconnect the mesh before attaching Ethernet. |
 | AirView | Raw spectral data and non-Wi-Fi signal classification are unavailable. Some controller versions disable scan buttons for a wireless uplink. |
-| Multiple networks | A verified VLAN transport and isolation tests before provisioning guest, IoT or management broadcasts. |
+| Multiple networks | Only the configured tagged client VLAN reaches the bridge. Additional networks need separate bridges and isolation tests. |
 | SSID or key changes | Transactional rotation of the shared client and uplink credentials with independent recovery. |
-| Roaming | Verified neighbor-report delivery and a compatible fast-transition implementation. BSS Transition alone leaves roaming decisions to clients. |
+| Roaming | The driver accepted neighbor-report mode but returned an empty table after an insertion. Fast-transition controls were unavailable. BSS Transition alone leaves roaming decisions to clients. |
 | Administration | Locate LED, client policies, minimum RSSI, steering, restart and signed agent upgrades require device-specific safeguards. |
 | Firmware | The package installs on JFFS. A distributable firmware build requires a matching toolchain and a separate review of vendor redistribution rights. |
 

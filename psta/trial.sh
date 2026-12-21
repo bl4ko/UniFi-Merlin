@@ -143,6 +143,8 @@ clients() {
 
 case "${1:-}" in
     start|enroll|startup)
+        test ! -f "$install_dir/mesh.enabled"
+        test ! -f /tmp/merlin-mesh/armed
         if test "$1" = startup; then test -f "$install_dir/psta.enabled"; fi
         if test "$1" != start; then touch managed; fi
         test ! -e armed

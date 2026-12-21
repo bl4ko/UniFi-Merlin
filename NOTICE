@@ -3,14 +3,14 @@ Copyright (C) 2026 bl4ko and contributors
 GNU GPL version 3 or later
 
 This project adapts the UniFi inform protocol, U7HD compatibility profile,
-radio statistics, survey reporting and experience scoring from
+radio statistics, mesh signaling, survey reporting and scoring from
 openUF by Yesrab Ali, based on the original work of Jonas Sevcik.
 Reference revision https://github.com/yesrab/openUF/tree/21505ccca65862301915c084b91b7e8078691d45
 Copyright (C) 2026 Yesrab Ali
 Copyright (C) 2024 Jonas Sevcik
 
 Changes made in 2026 include the Go implementation for Merlin, Broadcom
-telemetry and runtime controls, and the optional PSTA service. The helper
+telemetry, runtime controls, mesh and optional PSTA service. The helper
 uses the DHD ioctl ABI documented in Asuswrt-Merlin's impl51 dhdioctl.h.
 The project does not distribute router firmware, wireless drivers or
 the UniFi Network application.
