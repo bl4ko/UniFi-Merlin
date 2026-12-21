@@ -245,13 +245,13 @@ func TestBSSOptIn(t *testing.T) {
 	}
 	dir := radioFixture(t)
 	s := session{Key: strings.Repeat("12", 16), GCM: true, WLAN: networks}
-	if err := s.provision(s, filepath.Join(dir, "pair"), false); err != nil {
+	if err := s.provision(s, filepath.Join(dir, "pair"), radioControls{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "calls")); !os.IsNotExist(err) {
 		t.Fatal("changed without opt-in")
 	}
-	if err := s.provision(s, filepath.Join(dir, "pair"), true); err != nil {
+	if err := s.provision(s, filepath.Join(dir, "pair"), radioControls{bss: true}); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "eth5.ap_isolate")); err != nil || string(b) != "1\n" {

@@ -14,6 +14,7 @@ if test -f mesh.json && test -x mesh.sh && test ! -f psta.enabled; then set -- -
 if test -f survey.enabled; then set -- -allow-survey "$@"; fi
 if test -f manage.enabled; then
     set -- -manage "$@"
+    if test -f manage-limits.enabled; then set -- -manage-limits "$@"; fi
     if test -f manage-bss.enabled; then set -- -manage-bss "$@"; fi
 fi
 nohup ./agent "$@" </dev/null >/dev/null 2>&1 &

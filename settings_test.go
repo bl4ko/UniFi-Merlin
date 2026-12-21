@@ -57,7 +57,7 @@ func TestProvisionTransaction(t *testing.T) {
 				}
 				defer lock.Close()
 			}
-			err := next.provision(old, target, true)
+			err := next.provision(old, target, radioControls{bss: true})
 			if (err == nil) != (fault == "") {
 				t.Fatal("unexpected result", err)
 			}
@@ -85,7 +85,7 @@ func TestProvisionTransaction(t *testing.T) {
 				if saved != next || string(calls) != applied {
 					t.Fatal(saved.Version, string(calls))
 				}
-				if plan, err := next.plan(0, true); err != nil || len(plan) != 0 {
+				if plan, err := next.plan(0, radioControls{bss: true}); err != nil || len(plan) != 0 {
 					t.Fatal(plan, err)
 				}
 				return
