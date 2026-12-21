@@ -237,3 +237,40 @@ func TestReportsFollowAuthenticatedMeshPeer(t *testing.T) {
 	report()
 	read("120 false " + backup + "\n")
 }
+
+func TestUplinkAfterMeshFallback(t *testing.T) {
+	radioFixture(t)
+	const ordinary = "02:10:20:30:40:51"
+	const driver = `#!/bin/sh
+case "$3" in
+bssid) echo "$PARENT";;
+sta_info) echo "state: AUTHENTICATED ASSOCIATED AUTHORIZED"; echo "flags 0x1: WME $FLAGS";;
+ssid) echo 'Current SSID: "vwire-0123456789abcdef"';;
+rssi) echo -61;;
+noise) echo -92;;
+*) exit 1;;
+esac
+`
+	if err := os.WriteFile(wlPath, []byte(driver), 0700); err != nil {
+		t.Fatal(err)
+	}
+	metrics := telemetry{parents: map[string]string{ordinary: syntheticParent, syntheticMesh: syntheticParent}}
+	peer := meshPeer{meshTarget: meshTarget{BSSID: syntheticMesh}}
+	for _, tc := range []struct{ bssid, flags, ssid string }{
+		{syntheticMesh, "DWDS_ACTIVE", meshNetwork},
+		{ordinary, "DWDS_CAP", "Lab"},
+		{syntheticMesh, "DWDS_CAP", ""},
+		{ordinary, "DWDS_ACTIVE", ""},
+	} {
+		t.Setenv("PARENT", tc.bssid)
+		t.Setenv("FLAGS", tc.flags)
+		link, err := metrics.uplinkStats("eth6", "02:10:20:30:40:53", "", &peer, map[string]any{}, nil)
+		if tc.ssid == "" {
+			if err == nil || link != nil {
+				t.Fatal("accepted inconsistent link", tc)
+			}
+		} else if err != nil || link["uplink_bssid"] != tc.bssid || link["essid"] != tc.ssid {
+			t.Fatal(tc, link, err)
+		}
+	}
+}

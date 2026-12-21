@@ -223,7 +223,7 @@ func (t *telemetry) radioMetrics(index int, iface string, radio, stats map[strin
 	}
 }
 
-func (t *telemetry) uplinkStats(iface, mac, lan string, radio map[string]any, traffic map[string]any) (map[string]any, error) {
+func (t *telemetry) uplinkStats(iface, mac, lan string, mesh *meshPeer, radio, traffic map[string]any) (map[string]any, error) {
 	addr, err := wl(iface, "bssid")
 	if err != nil {
 		return nil, err
@@ -279,11 +279,14 @@ func (t *telemetry) uplinkStats(iface, mac, lan string, radio map[string]any, tr
 	if err != nil {
 		return nil, err
 	}
-	if ssid != "" {
-		link["uplink_bssid"] = parent.String()
-	} else {
+	if mesh != nil && mesh.matches(parent.String()) != (ssid != "") {
+		return nil, fmt.Errorf("mesh BSSID and four-address mode disagree")
+	}
+	if ssid == "" {
 		ssid = nvram("wlc_ssid")
 	}
+	// UniFi retains the previous mesh peer when a repeater omits the BSSID.
+	link["uplink_bssid"] = parent.String()
 	link["essid"], link["sta_table"] = ssid, []map[string]any{sta}
 	return link, nil
 }
