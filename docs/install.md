@@ -60,9 +60,11 @@ If you already have a hook, add a call to `/jffs/merlin-unifi/services-start` be
 
 Monitoring is the default. Use `-manage` before the controller address in the foreground, or create `manage.enabled` in the installation directory before startup. The independent 2.4 GHz radio accepts fixed channels 1, 6 and 11 at 20 MHz. Auto leaves the current channel alone. Custom power sets a cap subject to driver limits. Auto releases the previous agent cap. Both client interfaces accept BSS Transition changes for a matching SSID.
 
-Only if you want UniFi to control SSID visibility and intra-BSS isolation as well, use both `-manage -manage-bss` or create both `manage.enabled` and `manage-bss.enabled`. These settings can hide a broadcast or change whether peers can communicate. Intra-BSS isolation does not enforce VLAN or guest-network isolation. Verify `wl -i eth5 closed`, `wl -i eth5 ap_isolate` and the same commands on wl1.1. These controls have only been tested with simulated writes.
+The optional broadcast controls require both `-manage -manage-bss` or both `manage.enabled` and `manage-bss.enabled`. They include SSID visibility, intra-BSS isolation, proxy ARP and the independent radio's DTIM period. Isolation affects communication between peers. It cannot provide VLAN or guest-network separation. The paired `-check` command previews differences with all supported controls included. Values use driver units, including quarter-dBm for transmit power and a bit mask for WNM.
 
-The agent acknowledges configuration versions even for unsupported settings. Always check actual Merlin values. No controller change writes NVRAM. Supported radio settings are reapplied after startup. Removing opt-in files takes effect when the agent restarts. It does not undo previously applied runtime values.
+The agent reads the supported changes first, then verifies each write, the parent and gateway, both broadcasts and the client lists. If a write, readback, link check or pairing save fails, the agent attempts to restore the prior runtime values in reverse order. A terminated process or a hung kernel can prevent rollback. Inspect `wl -i eth5 dtim` and the `closed`, `ap_isolate`, `proxy_arp` and `wnm` values on eth5 and wl1.1. A local test verified DTIM, visibility and proxy ARP readback and restoration on the 2.4 GHz radio. U-APSD changes required bringing the radio down and are excluded.
+
+The agent acknowledges supported settings after a successful transaction. UniFi can still show a matching configuration version for unsupported settings. No controller change writes NVRAM. Supported radio settings are reapplied after startup. Removing opt-in files takes effect when the agent restarts. It does not undo previously applied runtime values.
 
 ## Removal
 

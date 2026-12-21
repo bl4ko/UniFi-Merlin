@@ -38,7 +38,7 @@ func TestAuthenticatedRequests(t *testing.T) {
 	}
 }
 
-func surveyFixture(t *testing.T) string {
+func radioFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("TMPDIR", dir)
@@ -48,7 +48,7 @@ func surveyFixture(t *testing.T) string {
 	t.Cleanup(func() { pingPath, surveyStats = oldPing, oldStats })
 	t.Setenv("OUTFILE", filepath.Join(dir, "calls"))
 	t.Setenv("PARENT", "02:00:00:00:00:01")
-	for _, k := range []string{"BUSY", "LOSS", "CLIENT", "HANG"} {
+	for _, k := range []string{"BUSY", "LOSS", "CLIENT", "HANG", "WRITEFAIL", "DRIFT", "BADREAD", "BADRESTORE", "DISCONNECT"} {
 		t.Setenv(k, "")
 	}
 	const nv = `#!/bin/sh
@@ -57,7 +57,8 @@ productid) echo RT-AC86U;;
 buildno) echo 386.14;;
 wl0_ifname) echo eth5;;
 wl1_ifname) echo eth6;;
-wlc_band) echo 1;;
+wlc_band|wl0_bss_enabled|wl1.1_bss_enabled) echo 1;;
+wlc_ssid|wl0_ssid|wl1.1_ssid) echo Lab;;
 wl1_mode) echo wet;;
 lan_gateway) echo 192.168.10.1;;
 *) exit 2;;
@@ -68,7 +69,19 @@ case "$3" in
 bssid) echo "$PARENT";;
 sta_info) echo 'state: AUTHENTICATED ASSOCIATED AUTHORIZED';;
 bss) echo up;;
-autho_sta_list) echo "$CLIENT";;
+autho_sta_list)
+    if test -n "$DISCONNECT" && test -f "$OUTFILE"; then echo changed; else echo "$CLIENT"; fi;;
+ap_isolate|closed|proxy_arp|dtim|wnm)
+    file="${OUTFILE%/*}/$2.$3"
+    if test "$#" -eq 4; then
+        echo "$2 $3 $4" >>"$OUTFILE"
+        if test "$BADRESTORE" = "$3" && test "$4" = 0; then exit 1; fi
+        if test "$BADREAD" != "$3"; then echo "$4" >"$file"; fi
+        if test "$WRITEFAIL" = "$3" && test "$4" = 1; then exit 1; fi
+    elif test "$DRIFT" = "$3" && test -f "$OUTFILE"; then echo 1
+    elif test -f "$file"; then cat "$file"
+    elif test "$3" = dtim; then echo 3
+    else echo 0; fi;;
 channel)
     if test -n "$BUSY" || { test -n "$HANG" && test -f "$OUTFILE"; }; then echo "Scan in progress"; exit 0; fi
     echo "No scan in progress."
@@ -98,7 +111,7 @@ esac
 func TestGuardedSweep(t *testing.T) {
 	for _, fault := range []string{"", "PARENT", "CLIENT", "LOSS", "BUSY", "STALE", "TIMEOUT"} {
 		t.Run(fault, func(t *testing.T) {
-			dir := surveyFixture(t)
+			dir := radioFixture(t)
 			c := surveyController{enabled: true}
 			request := scanRequest{"quick-scan", "na"}
 			if err := c.start(request); err != nil {
@@ -157,7 +170,7 @@ func TestGuardedSweep(t *testing.T) {
 }
 
 func TestSurveyTimeoutAbortsScan(t *testing.T) {
-	dir := surveyFixture(t)
+	dir := radioFixture(t)
 	t.Setenv("HANG", "1")
 	if _, err := measure(visit{"eth6", 44}, 36); err == nil {
 		t.Fatal("stuck scan reported complete")

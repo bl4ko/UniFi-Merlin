@@ -4,7 +4,7 @@ The agent reads the RT-AC86U's channel interference monitor (CHANIM). Monitoring
 
 ## Run one survey
 
-On the router, in the installation directory, run `./agent -survey` to take new measurements. It runs locally and prints progress without contacting a controller. The next normal inform reads the results. Use `./agent -check` to inspect counts and the oldest sample without starting a scan.
+On the router, in the installation directory, run `./agent -survey` to take new measurements. It runs locally and prints progress without contacting a controller. The next normal inform reads the results. On a wireless uplink tested with Network 11, controller requests returned `InvalidTarget`. The signal method below still produced a scan-in-progress indication, a fresh table and a completion timestamp. Use `./agent -check` to inspect counts and the oldest sample without starting a scan.
 
 For controller requests, start the paired agent with `-allow-survey` or create `survey.enabled` in the installation directory before startup. A paired agent with this permission also accepts `SIGUSR1` for a full survey. Confirm the running executable with `readlink /proc/<pid>/exe` before using `kill -USR1 <pid>`. Remove the marker and restart the agent to revoke the permission.
 

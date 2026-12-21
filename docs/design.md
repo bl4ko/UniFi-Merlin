@@ -14,7 +14,7 @@ The agent sends an inform about every 15 seconds to the configured controller. A
 
 ## Validation boundaries
 
-The initial implementation was tested with a simulated router against UniFi Network 10.6 and with an RT-AC86U against Network 11. The public build adds compatibility checks, monitoring by default and opt-in BSS controls. Hardware checks read local driver state. Automated tests cover the inform exchange, malformed packets, radio parsing, counter resets, control boundaries, startup and fallback. An isolated boot test cannot establish recovery after a real outage.
+The initial implementation was tested with a simulated router against UniFi Network 10.6 and with an RT-AC86U against Network 11. The public ARM64 build has also run on an RT-AC86U paired with Network 11. The controller stored 68 spectrum rows with percentage values and recorded a complete locally requested sweep. The controller rejected both of its scan commands with `InvalidTarget` on this wireless uplink. Hardware checks read local driver state. Automated tests cover the inform exchange, malformed packets, radio parsing, counter resets, control boundaries, startup and fallback. An isolated boot test cannot establish recovery after a real outage.
 
 ## Limitations and future work
 

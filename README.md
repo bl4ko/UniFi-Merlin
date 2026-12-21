@@ -3,7 +3,7 @@
 [![CI](https://github.com/bl4ko/UniFi-Merlin/actions/workflows/ci.yml/badge.svg)](https://github.com/bl4ko/UniFi-Merlin/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPLv3%2B-blue.svg)](LICENSE)
 
-Monitor an ASUS RT-AC86U repeater in UniFi Network while keeping Asuswrt-Merlin installed. A standalone Go agent reports the radios and clients. An optional Broadcom proxy station service (PSTA) preserves client MAC addresses across a wireless uplink.
+Monitor an ASUS RT-AC86U repeater in UniFi Network while keeping Asuswrt-Merlin installed. A standalone Go agent reports the radios and clients. An optional Broadcom proxy station service (PSTA) can preserve client MAC addresses across a wireless uplink.
 
 **Experimental community project.** UniFi displays the ASUS as an AC HD (U7HD) with a compatibility firmware version. Use Merlin for the real model, firmware, administration and recovery. **Never install a UniFi firmware image on an ASUS router.** This project is independent of ASUS and Ubiquiti.
 
@@ -17,7 +17,7 @@ Monitor an ASUS RT-AC86U repeater in UniFi Network while keeping Asuswrt-Merlin 
 | Wi-Fi Experience | Estimated client, radio and device scores from measured signal, rates, retries and drops |
 | AirView | CHANIM airtime and interference for measured channels. Opt-in passive surveys on both bands, one channel at a time |
 | Radio controls | Opt-in 2.4 GHz channels 1, 6 or 11 at 20 MHz, 6–14 dBm power cap and 802.11v BSS Transition |
-| Additional controls | Experimental SSID visibility and intra-BSS isolation, separately opt-in and tested with mocks |
+| Additional controls | Opt-in SSID visibility, intra-BSS isolation, proxy ARP and 2.4 GHz DTIM with readback and rollback |
 | Direct PSTA | Optional two-layer driver configuration, supervised recovery to Merlin's wireless bridge |
 | Native UniFi mesh, 802.11r, verified 802.11k neighbor lists, raw RF spectrum analysis | Unsupported |
 | VLAN trunking, extra SSIDs, password provisioning, firmware upgrades and remote resets | Unsupported |
