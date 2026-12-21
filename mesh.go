@@ -326,3 +326,65 @@ func writeMeshHeartbeat(dir string, state map[string]any, traffic bool, bssid st
 	}
 	return os.Rename(f.Name(), filepath.Join(dir, "inform"))
 }
+
+func (m *meshPeer) uplinkSummary(bssid string, channel int, uptime int64, raw []byte) (string, error) {
+	target, role := m.meshTarget, "primary"
+	if m.Backup != nil && bssid == m.Backup.BSSID {
+		target, role = *m.Backup, "backup"
+	}
+	if bssid != target.BSSID || !channelBand("eth6", channel) || target.Channel != 0 && channel != target.Channel {
+		return "", errors.New("mesh association differs from the configured parent or channel")
+	}
+	fields := strings.Fields(string(raw))
+	if m.Backup == nil && len(fields) != 2 || m.Backup != nil && (len(fields) != 3 || fields[2] != bssid) {
+		return "", errors.New("no accepted report for the current mesh parent")
+	}
+	last, err := strconv.ParseInt(fields[0], 10, 64)
+	if err != nil || last <= 0 || last > uptime || fields[1] != "true" && fields[1] != "false" {
+		return "", errors.New("invalid mesh report timestamp or traffic flag")
+	}
+	if age := uptime - last; age > 90 {
+		return "", fmt.Errorf("last accepted mesh report is %d seconds old", age)
+	}
+	traffic := "No client has increased both counters on this link yet."
+	if fields[1] == "true" {
+		traffic = "A client's transmit and receive counters increased on this link."
+	}
+	return fmt.Sprintf("Four-address uplink on %s parent, channel %d. Last accepted report %d seconds ago. %s", role, channel, uptime-last, traffic), nil
+}
+
+func (m *meshPeer) checkUplink(bssid string, channel int) error {
+	wet, err := wl("eth6", "wet_enab")
+	if err != nil {
+		return err
+	}
+	if !m.matches(bssid) && wet == "1" {
+		fmt.Println("Ordinary repeater uplink (WET)")
+		return nil
+	}
+	if !m.matches(bssid) || wet != "0" {
+		return errors.New("uplink mode differs from the current parent")
+	}
+	path := filepath.Join(meshRuntime, "inform")
+	file, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !file.Mode().IsRegular() || file.Mode().Perm() != 0600 || file.Size() > 64 {
+		return errors.New("unexpected mesh report file")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	now, err := routerUptime()
+	if err != nil {
+		return err
+	}
+	summary, err := m.uplinkSummary(bssid, channel, now, raw)
+	if err != nil {
+		return err
+	}
+	fmt.Println(summary)
+	return nil
+}

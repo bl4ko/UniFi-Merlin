@@ -93,10 +93,11 @@ func (s session) checkPairing(metrics *telemetry, report map[string]any) error {
 	}
 	vaps, _ := report["vap_table"].([]map[string]any)
 	var clients []string
-	var bands int
+	var bands, uplinkChannel int
 	for _, vap := range vaps {
 		stations, _ := vap["sta_table"].([]map[string]any)
 		if vap["usage"] == "uplink" && len(stations) == 1 {
+			uplinkChannel, _ = vap["channel"].(int)
 			if tx, rx := stations[0]["tx_rate"], stations[0]["rx_rate"]; tx != nil && rx != nil {
 				fmt.Printf("Mapped parent, last TX/RX rates %v/%v kbps\n", tx, rx)
 			}
@@ -119,6 +120,10 @@ func (s session) checkPairing(metrics *telemetry, report map[string]any) error {
 		return err
 	}
 	if mode == "0" {
+		if s.mesh != nil {
+			bssid, _ := report["uplink_bssid"].(string)
+			return s.mesh.checkUplink(bssid, uplinkChannel)
+		}
 		return nil
 	}
 	if mode != "1" {

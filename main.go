@@ -275,11 +275,11 @@ func main() {
 		if loadErr != nil && (*mesh || !errors.Is(loadErr, os.ErrNotExist)) {
 			log.Fatal(loadErr)
 		}
+		s.mesh = peer
 		if *mesh {
 			if !s.GCM || !validKey(s.Key) {
 				log.Fatal("mesh requires an existing GCM pairing")
 			}
-			s.mesh = peer
 			if _, err := os.Stat(filepath.Join(dir, "mesh.enabled")); err == nil {
 				if _, err := os.Lstat(meshRuntime); errors.Is(err, os.ErrNotExist) {
 					if e := peer.request("boot"); e != nil {

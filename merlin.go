@@ -26,6 +26,18 @@ func nvram(field string) string {
 	return strings.TrimSuffix(string(b), "\n")
 }
 
+func routerUptime() (int64, error) {
+	b, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return 0, err
+	}
+	var up float64
+	if _, err = fmt.Sscan(string(b), &up); err != nil {
+		return 0, err
+	}
+	return int64(up), nil
+}
+
 func (s session) report(metrics *telemetry) (map[string]any, error) {
 	bridge, err := net.InterfaceByName("br0")
 	if err != nil {
@@ -45,12 +57,8 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 	if ip == "" {
 		return nil, errors.New("no private IPv4 on br0")
 	}
-	b, err := os.ReadFile("/proc/uptime")
+	up, err := routerUptime()
 	if err != nil {
-		return nil, err
-	}
-	var up float64
-	if _, err = fmt.Sscan(string(b), &up); err != nil {
 		return nil, err
 	}
 	adopted := s.Key != factoryKey
@@ -62,7 +70,7 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 		"_type": "state", "default": !adopted, "state": state,
 		"model": "U7HD", "platform": "U7HD", "version": "6.8.2.15592", "required_version": "6.0.0",
 		"mac": s.MAC, "serial": strings.ReplaceAll(s.MAC, ":", ""), "hostname": "ASUS-RT-AC86U",
-		"ip": ip, "uptime": int64(up), "time": time.Now().Unix(), "inform_url": s.Controller,
+		"ip": ip, "uptime": up, "time": time.Now().Unix(), "inform_url": s.Controller,
 		"cfgversion": s.Version,
 	}
 	if err := metrics.system(report); err != nil {
@@ -158,7 +166,7 @@ func (s session) report(metrics *telemetry) (map[string]any, error) {
 		}
 		traffic := interfaceStats(string(netdev), iface)
 		air := metrics.bands[i].sample(clients)
-		quality := metrics.bands[i].quality(int64(up), clients)
+		quality := metrics.bands[i].quality(up, clients)
 		if quality.count > 0 {
 			vap["satisfaction"] = quality.mean()
 			ath, ok := radio["athstats"].(map[string]any)
