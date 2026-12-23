@@ -116,8 +116,14 @@ func lockRadio() (*os.File, error) {
 	return f, nil
 }
 
+func supportedRadios() bool {
+	return nvram("productid") == "RT-AC86U" && nvram("buildno") == "386.14" &&
+		nvram("wl0_ifname") == "eth5" && nvram("wl1_ifname") == "eth6" &&
+		nvram("wlc_band") == "1" && nvram("wl1_mode") == "wet"
+}
+
 func beginSurvey(request scanRequest) (*survey, error) {
-	if nvram("productid") != "RT-AC86U" || nvram("buildno") != "386.14" || nvram("wl0_ifname") != "eth5" || nvram("wl1_ifname") != "eth6" || nvram("wlc_band") != "1" || nvram("wl1_mode") != "wet" {
+	if !supportedRadios() {
 		return nil, errors.New("unsupported survey platform")
 	}
 	lock, err := lockRadio()

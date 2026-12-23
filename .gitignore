@@ -15,6 +15,9 @@ manage.enabled
 manage-bss.enabled
 manage-limits.enabled
 survey.enabled
+environment.enabled
+environment.json
+peer.enabled
 mesh.json
 mesh.enabled
 mesh.profile

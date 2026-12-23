@@ -10,6 +10,8 @@ The controller can send sensitive configuration in an inform reply. The agent st
 
 The [mesh bundle](docs/mesh.md) requires the existing GCM pairing and a local parent and VLAN selection. The hidden mesh profile arrives over the authenticated inform channel. The helper uses a private RAM directory, briefly sets the uplink credentials in Merlin’s runtime configuration, restores the normal key after authentication and keeps the mesh SSID until fallback. It never requests an NVRAM commit. Avoid concurrent firmware settings saves. A save by another process can persist runtime variables. Keep the untagged parent network outside the client bridge. If you configure a second parent, confirm the same tagged client LAN on both. A local change request can interrupt wireless access. The guard checks both the new radio association and a fresh authenticated report for the target BSSID.
 
+Optional [peer discovery](docs/mesh.md#optional-peer-discovery) links the two client broadcasts to the router's real LAN MAC in public Wi-Fi frames. A receiver can read that address without joining. An announcement identifies a device for inventory purposes only. Verify unexpected broadcasts independently and keep impersonation alerts enabled.
+
 The PSTA helper accesses a model-specific driver ABI. Do not remove its compatibility checks. Keep a recovery path available before trying it. Never test a radio change across your only remote connection without a working rollback.
 
 Use GitHub's private vulnerability reporting on this repository for security issues. Include the affected commit, router model, firmware family, and a description without secrets.

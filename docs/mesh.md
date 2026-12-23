@@ -56,6 +56,27 @@ Expected results include `wet=0 psta=0`, `AUTHORIZED` and `DWDS_ACTIVE`. The fir
 
 The paired `-check` command distinguishes an ordinary repeater connection from the primary or backup mesh parent. It compares the radio's four-address state, BSSID and channel to the local configuration. In mesh mode it checks the last accepted report and prints its age. The client flag means that both radio counters increased for an authorized client. A sleeping client can exchange control traffic. Verify data crossing the tagged link separately.
 
+## Optional peer discovery
+
+An adopted ASUS can still trigger WiFi Impersonation alerts. A nearby UniFi AP learns the owner of a broadcast from the frames it receives. The ASUS pairing and [Environment inventory](surveys.md#optional-environment-reports) alone do not tell that AP who sent the frames.
+
+With `peer.enabled`, the mesh agent includes its own adopted LAN address in beacons and probe responses on eth5 and wl1.1. The model stays unspecified. Receivers may show **Unknown**. Anyone in radio range can associate both broadcasts with the same device. The announcement is public information and cannot authenticate an AP. This feature leaves alarm settings, Wi-Fi credentials, SSIDs, BSSIDs, channels and the mesh station unchanged.
+
+Use a current source build on an enrolled mesh with both client broadcasts visible and secured with WPA2-PSK and CCMP. Verify that the paired device, br0, eth5 and the LAN address in Merlin agree. Confirm the two client BSSIDs in UniFi. Keep recovery access available.
+
+```sh
+cd /jffs/merlin-unifi
+umask 077
+touch peer.enabled
+./agent -check "$(cat controller)" ./pairing.json
+```
+
+The marker must be an empty file with mode 0600. The running agent checks it about once a minute after an authenticated report. It waits for active mesh, a stable parent, gateway connectivity and idle target radios before adding anything. A conflict or a partial announcement stops the update. The agent checks both templates on both bands after each write and tries to withdraw new additions on failure. The driver changes are volatile. The marker lets the agent reapply them after mesh recovery.
+
+Repeat the paired check until **both** announcements are present. Verify fresh observations in UniFi's neighboring APs and channel data for each band. Match the actual device address, BSSID, channel and security. Off-channel observations can take an hour or more. Old impersonation records can remain visible. Check their last-seen times and new events. Investigate any unknown address separately. Keep detection enabled.
+
+To withdraw, run `rm peer.enabled` while the paired mesh agent is running. Allow another check interval and confirm both announcements are absent with the paired check. Do this before stopping the agent or changing the client network. If the agent stopped first, the driver can retain the elements. To let the agent remove them, start it with the marker in place, wait for a successful discovery check and remove the marker while it runs. A wireless restart also clears these volatile settings and interrupts clients and the uplink. Arrange local recovery access before restarting wireless.
+
 ## Optional backup parent
 
 This option is available in source after v0.1.0-alpha.1. The original single-parent file remains valid. Add the second AP's ordinary 5 GHz BSSID to `parents.json`. Both parents must have a wired uplink, the same mesh credentials and the same tagged client LAN. Pin each device MAC, mesh BSSID and non-DFS primary channel in `mesh.json`.

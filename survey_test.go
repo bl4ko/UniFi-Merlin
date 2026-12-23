@@ -48,13 +48,14 @@ func radioFixture(t *testing.T) string {
 	t.Cleanup(func() { pingPath, surveyStats = oldPing, oldStats })
 	t.Setenv("OUTFILE", filepath.Join(dir, "calls"))
 	t.Setenv("PARENT", "02:00:00:00:00:01")
-	for _, k := range []string{"BUSY", "LOSS", "CLIENT", "HANG", "WRITEFAIL", "DRIFT", "BADREAD", "BADRESTORE", "DISCONNECT", "RADIO_MODE", "ASSOCIATED", "CAPACITY"} {
+	for _, k := range []string{"BUSY", "LOSS", "CLIENT", "HANG", "WRITEFAIL", "DRIFT", "BADREAD", "BADRESTORE", "DISCONNECT", "RADIO_MODE", "ASSOCIATED", "CAPACITY", "FIRMWARE"} {
 		t.Setenv(k, "")
 	}
 	const nv = `#!/bin/sh
 case "$2" in
 productid) echo RT-AC86U;;
-buildno) echo 386.14;;
+buildno) echo "${FIRMWARE:-386.14}";;
+lan_hwaddr) echo 02:00:00:00:00:10;;
 wl0_ifname) echo eth5;;
 wl1_ifname) echo eth6;;
 wlc_band|wl0_bss_enabled|wl1.1_bss_enabled) echo 1;;
