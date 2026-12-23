@@ -255,6 +255,7 @@ func main() {
 	var lastApplied time.Time
 	scans := surveyController{enabled: *remoteScan}
 	var metrics telemetry
+	var discovery peerDiscovery
 	parents, err := os.ReadFile(filepath.Join(filepath.Dir(path), "parents.json"))
 	if err == nil {
 		if err = json.Unmarshal(parents, &metrics.parents); err != nil {
@@ -372,6 +373,11 @@ func main() {
 		}
 		if err == nil && scans.job == nil {
 			err = s.mesh.launch(metrics.parents)
+			if err == nil {
+				if e := discovery.refresh(s, meshRuntime); e != nil {
+					log.Printf("Peer discovery: %v", e)
+				}
+			}
 		}
 		if err != nil && s.mesh != nil && s.mesh.profile != "" {
 			s.mesh.action, s.mesh.profile = "", ""

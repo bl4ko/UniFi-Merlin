@@ -3,8 +3,9 @@ Copyright (C) 2026 bl4ko and contributors
 GNU GPL version 3 or later
 
 This project adapts the UniFi inform protocol, U7HD compatibility profile,
-radio statistics, mesh signaling, survey reporting and scoring from
-openUF by Yesrab Ali, based on the original work of Jonas Sevcik.
+radio statistics, mesh signaling, peer discovery format, survey reporting
+and scoring from openUF by Yesrab Ali, based on the original work of
+Jonas Sevcik.
 Reference revision https://github.com/yesrab/openUF/tree/21505ccca65862301915c084b91b7e8078691d45
 Copyright (C) 2026 Yesrab Ali
 Copyright (C) 2024 Jonas Sevcik

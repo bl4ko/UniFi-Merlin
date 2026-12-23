@@ -125,7 +125,12 @@ func (s session) checkPairing(metrics *telemetry, report map[string]any) error {
 	if mode == "0" {
 		if s.mesh != nil {
 			bssid, _ := report["uplink_bssid"].(string)
-			return s.mesh.checkUplink(bssid, uplinkChannel)
+			if err := s.mesh.checkUplink(bssid, uplinkChannel); err != nil {
+				return err
+			}
+			if s.mesh.matches(bssid) {
+				return s.checkDiscovery()
+			}
 		}
 		return nil
 	}
