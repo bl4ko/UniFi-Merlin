@@ -79,7 +79,7 @@ To withdraw, run `rm peer.enabled` while the paired mesh agent is running. Allow
 
 ## Optional backup parent
 
-This option is available in source after v0.1.0-alpha.1. The original single-parent file remains valid. Add the second AP's ordinary 5 GHz BSSID to `parents.json`. Both parents must have a wired uplink, the same mesh credentials and the same tagged client LAN. Pin each device MAC, mesh BSSID and non-DFS primary channel in `mesh.json`.
+Two-parent failover is available in v0.1.0-alpha.2. The original single-parent file remains valid. Add the second AP's ordinary 5 GHz BSSID to `parents.json`. Both parents must have a wired uplink, the same mesh credentials and the same tagged client LAN. Pin each device MAC, mesh BSSID and non-DFS primary channel in `mesh.json`.
 
 ```json
 {

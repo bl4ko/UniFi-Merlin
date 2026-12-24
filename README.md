@@ -38,7 +38,7 @@ Build on a workstation with Go 1.24 or newer, Make, Zig, tar and shasum.
 make package
 ```
 
-**Version note.** The `v0.1.0-alpha.1` prerelease supports a single mesh parent. Build the current source for two parents, peer discovery, Environment reports, additional radio controls and station stream counts.
+**[Download v0.1.0-alpha.2](https://github.com/bl4ko/UniFi-Merlin/releases/tag/v0.1.0-alpha.2)** for two pinned mesh parents, peer discovery, Environment reports, additional radio controls and station stream counts. See [tested radio limits](docs/hardware.md) for what the ASUS can advertise and what UniFi can change.
 
 The base archive is `build/UniFi-Merlin-arm64.tar.gz`. For the complete mesh bundle, use `make package-mesh` with Docker. The [releases page](https://github.com/bl4ko/UniFi-Merlin/releases) has packaged builds when available. Choose one bundle and verify its SHA-256 checksum. Extract it in a private directory on the router over verified SSH. Run a read-only hardware check before installation.
 

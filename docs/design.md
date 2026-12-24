@@ -40,6 +40,8 @@ On fallback, the agent reports the ordinary repeater BSSID so UniFi can clear th
 
 ## Limitations and future work
 
+The [RT-AC86U hardware checks](hardware.md) compare controller requests with both client broadcasts and explain the limits of a firmware rebuild.
+
 | Area | What is missing |
 | --- | --- |
 | Native mesh | Dynamic parent discovery, multi-hop links, wired failover and a hardware reboot test. Disconnect the mesh before attaching Ethernet. |
