@@ -1,5 +1,7 @@
 # Install and recover
 
+For an existing service, follow [the upgrade procedure](operations.md#upgrade-a-paired-installation) to preserve the pairing and recover the original uplink before changing the guard.
+
 ## 1. Check the router
 
 Use a private working directory on a trusted workstation. Build from a reviewed commit or verify a release checksum. The controller must be reachable from the router at its private IPv4 address on TCP 8080. This release expects a WPA2/AES repeater, eth5 for 2.4 GHz, eth6 for the 5 GHz parent, wl1.1 for 5 GHz clients, and br0 for management.
@@ -90,8 +92,8 @@ For optional client admission limits, use `-manage -manage-limits` or create bot
 
 The agent reads the supported changes first, then verifies each write, the parent and gateway, both broadcasts and the client lists. If a write, readback, link check or pairing save fails, the agent attempts to restore the prior runtime values in reverse order. A terminated process or a hung kernel can prevent rollback. Inspect `wl -i eth5 dtim` and the `closed`, `proxy_arp` and `wnm` values on eth5 and wl1.1. For client isolation use `dhd -i eth5 ap_isolate` and `dhd -i wl1.1 ap_isolate`. Firmware value `wl -i eth5 ap_isolate` must stay at 1 on this build. It sends traffic to the host driver, where 0 allows forwarding and 1 requests isolation. Do not rely on the flag alone for security between untrusted clients. A local test verified DTIM, visibility and proxy ARP readback and restoration on the 2.4 GHz radio. U-APSD changes required bringing the radio down and are excluded.
 
-At startup a paired agent requests the current configuration. It acknowledges supported settings after a successful transaction. UniFi can still show a matching configuration version for unsupported settings. Radio management uses runtime driver calls and rechecks the configuration every minute. Mesh enrollment separately updates temporary uplink variables as described in [mesh security](mesh.md#security-and-recovery). Removing opt-in files takes effect when the agent restarts. It does not undo previously applied runtime values.
+At startup a paired agent requests the current configuration. It acknowledges supported settings after a successful transaction. UniFi can still show a matching configuration version for unsupported settings. Radio management uses runtime driver calls and rechecks the configuration every minute. Mesh enrollment separately updates temporary uplink variables as described in [mesh security](mesh.md#security-and-recovery). Removing radio management markers takes effect when the agent restarts. Previously applied runtime values remain in place.
 
 ## Removal
 
-If [mesh](mesh.md#security-and-recovery) or [PSTA](psta.md) is active, disable it first. Remove only the startup call or hook you installed. Stop the exact agent process after confirming its executable path. Restore desired radio settings through Merlin. Forget the device in UniFi before deleting its private pairing file and the installation directory. The agent deliberately ignores remote reset and upgrade commands.
+If peer discovery is active, [withdraw it](mesh.md#optional-peer-discovery) while the paired mesh service still runs. Then disable any active [mesh](mesh.md#security-and-recovery) or [PSTA](psta.md#recovery) deployment and verify the ordinary repeater link. Remove only the startup call or hook you installed. Stop the exact agent process after confirming its executable path. Restore desired radio settings through Merlin. Forget the device in UniFi before deleting its private pairing file and the installation directory. The agent deliberately ignores remote reset and upgrade commands.
