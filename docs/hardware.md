@@ -28,7 +28,9 @@ The table compares the last authenticated settings with driver reads and the loc
 
 The site had fast roaming disabled. Missing FT elements are expected in that configuration. The separate `fbt` and `fbt_cap` queries returned `Unsupported` on eth5, eth6 and wl1.1. No forced handoff was attempted.
 
-The 2.4 GHz DTIM discrepancy persisted after a survey. A receiver must check the transmitted beacon before claiming either value is effective. In an earlier test, changing U-APSD required taking the radio down. Schedule changes to the shared radio only with a recovery path.
+The 2.4 GHz DTIM discrepancy persisted after a survey. To resolve it, use an independent receiver in range of the 2.4 GHz broadcast. Match the current BSSID and channel. Read the **DTIM Period** in the TIM element of several consecutive beacons. **DTIM Count** gives the number of beacons until the next DTIM. Without a matching beacon, the transmitted period remains unknown.
+
+In an earlier test, changing U-APSD required taking the radio down. Schedule changes to the shared radio only with a recovery path.
 
 The paired `-check` command reads the driver and compares supported settings without sending an inform. A zero pending count covers writable settings only. To reproduce the driver checks from the installation directory, run the following read-only commands. An unsupported query can return a nonzero status.
 

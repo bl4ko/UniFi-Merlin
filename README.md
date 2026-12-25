@@ -28,6 +28,8 @@ The 5 GHz client radio shares airtime and a channel with its parent. Clients mak
 
 Automatic parent failover was [tested on one RT-AC86U](docs/design.md#two-parent-test). Expect a short interruption during a switch. Controller support for the ASUS is unofficial.
 
+Already paired? [Check the uplink, investigate a warning or upgrade the service](docs/operations.md).
+
 ## Quick start
 
 The tested layout is an ARM64 RT-AC86U running Merlin 386.14-based firmware in repeater mode. Both client bands repeat the same SSID over a 5 GHz uplink. Other layouts and models are unverified.
