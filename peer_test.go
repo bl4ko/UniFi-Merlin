@@ -175,6 +175,8 @@ set -eu
 dir="${OUTFILE%/*}"
 state="$dir/$2.present"
 case "$3" in
+autho_sta_list)
+    if [ "$FAULT" = occupied ] && [ "$2" = wl1.1 ]; then echo busy; else exec "$dir/dhd" "$@"; fi ;;
 wet_enab)
     if [ "$FAULT" = wet ]; then echo 1; else echo 0; fi ;;
 beacon_info|probe_resp_info)
@@ -206,7 +208,7 @@ esac
 func TestPeerTransaction(t *testing.T) {
 	for _, fault := range []string{
 		"normal", "second", "revoked", "lost", "readback", "silent", "partial",
-		"busy", "client", "disabled", "symlink", "inactive", "stale", "wet",
+		"busy", "client", "occupied", "disabled", "symlink", "inactive", "stale", "wet",
 		"malformed", "locked", "changed", "enrolling", "no-report", "preexisting",
 	} {
 		t.Run(fault, func(t *testing.T) {
@@ -257,13 +259,22 @@ func TestPeerTransaction(t *testing.T) {
 			}
 			var d peerDiscovery
 			err := d.refresh(s, dir)
-			success := fault == "normal" || fault == "preexisting" || fault == "disabled" || fault == "enrolling" || fault == "no-report"
+			success := fault == "normal" || fault == "preexisting" || fault == "occupied" || fault == "disabled" || fault == "enrolling" || fault == "no-report"
 			if (err == nil) != success {
 				t.Fatal("unexpected transaction result", err)
 			}
 			want := ""
 			switch fault {
-			case "normal", "preexisting":
+			case "normal", "preexisting", "occupied":
+				if fault == "occupied" {
+					if _, err := os.Stat(filepath.Join(dir, "wl1.1.present")); !os.IsNotExist(err) {
+						t.Fatal("updated the occupied radio")
+					}
+					if _, err := os.Stat(filepath.Join(dir, "eth5.present")); err != nil {
+						t.Fatal("missed the idle radio")
+					}
+					t.Setenv("FAULT", "normal")
+				}
 				if !d.managed {
 					t.Fatal("missing ownership")
 				}

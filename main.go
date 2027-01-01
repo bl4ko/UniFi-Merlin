@@ -256,6 +256,7 @@ func main() {
 	scans := surveyController{enabled: *remoteScan}
 	var metrics telemetry
 	var discovery peerDiscovery
+	var recovery meshRecovery
 	parents, err := os.ReadFile(filepath.Join(filepath.Dir(path), "parents.json"))
 	if err == nil {
 		if err = json.Unmarshal(parents, &metrics.parents); err != nil {
@@ -285,19 +286,8 @@ func main() {
 			log.Fatal(loadErr)
 		}
 		s.mesh = peer
-		if *mesh {
-			if !s.GCM || !validKey(s.Key) {
-				log.Fatal("mesh requires an existing GCM pairing")
-			}
-			if _, err := os.Stat(filepath.Join(dir, "mesh.enabled")); err == nil {
-				if _, err := os.Lstat(meshRuntime); errors.Is(err, os.ErrNotExist) {
-					if e := peer.request("boot"); e != nil {
-						log.Print(e)
-					}
-				}
-			} else if !errors.Is(err, os.ErrNotExist) {
-				log.Fatal(err)
-			}
+		if *mesh && (!s.GCM || !validKey(s.Key)) {
+			log.Fatal("mesh requires an existing GCM pairing")
 		}
 	}
 	if *check {
@@ -315,7 +305,7 @@ func main() {
 		select {
 		case <-meshSignal:
 			if s.mesh != nil && scans.job == nil {
-				if e := s.mesh.request("enroll"); e != nil {
+				if e := s.mesh.request("enroll", meshRuntime); e != nil {
 					log.Print(e)
 				}
 			}
@@ -372,6 +362,9 @@ func main() {
 			}
 		}
 		if err == nil && scans.job == nil {
+			if e := recovery.resume(s.mesh, meshRuntime, metrics.parents, state, time.Now()); e != nil {
+				log.Printf("Mesh recovery: %v", e)
+			}
 			err = s.mesh.launch(metrics.parents)
 			if err == nil {
 				if e := discovery.refresh(s, meshRuntime); e != nil {

@@ -72,23 +72,16 @@ watch_change(){
         sleep 1
     done
     if ! wait "$worker"; then
-        if test ! -f changing && sh mesh.sh health && recent_inform; then
+        if test ! -f changing && sh mesh.sh link; then
             logger -t merlin-mesh "Kept current parent after preflight failed"
             return 0
         fi
         return 1
     fi
     peer=$(cat peer) || return 1
-    last=0
-    while test "$(stamp)" -lt "$((started+90))" && test ! -e stop; do
-        if recent_inform && test "$last" -gt "$started" && sh mesh.sh health; then
-            changed=$(stamp)
-            echo "$changed" >changed || return 1
-            rm -f changing || return 1
-            logger -t merlin-mesh "Verified replacement mesh parent"
-            return 0
-        fi
-        sleep 2
-    done
-    return 1
+    test ! -e stop && sh mesh.sh link || return 1
+    changed=$(stamp) || return 1
+    echo "$changed" >changed || return 1
+    rm -f changing || return 1
+    logger -t merlin-mesh "Verified replacement mesh parent"
 }

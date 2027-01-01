@@ -46,7 +46,7 @@ func TestMeshPeer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "psta.enabled"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if m.request("boot") == nil {
+	if m.request("boot", filepath.Join(dir, "runtime")) == nil {
 		t.Fatal("PSTA conflict")
 	}
 	m.action = "enroll"
