@@ -162,15 +162,19 @@ func (m *meshPeer) credentials(system string) (string, error) {
 	return values["mesh.essid"] + "\n" + key + "\n", nil
 }
 
-func (m *meshPeer) request(mode string) error {
+func (m *meshPeer) request(mode, runtime string) error {
 	if m.action != "" || mode != "enroll" && mode != "boot" {
 		return errors.New("invalid or duplicate mesh request")
 	}
-	if _, err := os.Lstat(meshRuntime); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(runtime); !errors.Is(err, os.ErrNotExist) {
 		return errors.New("existing mesh runtime, check guard before retrying")
 	}
 	if _, err := os.Lstat(filepath.Join(m.dir, "psta.enabled")); !errors.Is(err, os.ErrNotExist) {
 		return errors.New("disable PSTA before mesh enrollment")
+	}
+	enabled, err := peerMarker(m.dir, "mesh.enabled")
+	if err != nil || enabled != (mode == "boot") {
+		return errors.Join(err, errors.New("mesh enrollment changed"))
 	}
 	m.action = mode
 	m.requested = time.Now()

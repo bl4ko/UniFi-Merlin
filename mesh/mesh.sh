@@ -61,6 +61,8 @@ if test "${1:-}" = enroll || test "${1:-}" = boot; then
         test -f parents.sh
     fi
     mkdir "$work"
+    trap 'rm -f "$work/mesh.profile"
+        if test ! -f "$work/armed" && test -f "$install/mesh.enabled"; then touch "$work/retry"; fi' EXIT
     if test "$#" -eq 7; then
         cp parents.sh "$work/"
         echo "$2 $5 $6 $7" >"$work/parents"
@@ -82,7 +84,6 @@ if test "${1:-}" = enroll || test "${1:-}" = boot; then
     test "$(cat "/proc/$(cat monitor.pid)/comm")" = psta_monitor
     pidof nas >nas.pid
     test "$(readlink "/proc/$(cat nas.pid)/exe")" = /usr/sbin/nas
-    trap 'rm -f mesh.profile' EXIT
     cat >mesh.profile
     ./mesh-profile test <mesh.profile
     touch armed
@@ -147,11 +148,16 @@ bridge_ok(){
     fi
 }
 
-health(){
+link_ok(){
     bridge_ok
+    test "$(cat /sys/class/net/umesh-data/brport/state)" = 3
     radio_ok
     ./mesh-profile active
     bands_ok
+}
+
+health(){
+    link_ok
     ping -c1 -W1 "$gateway" >/dev/null
 }
 
@@ -175,13 +181,31 @@ retry_lease(){
     wl reassoc "$original" -c "$home"
 }
 
+record_recovery(){
+    logger -t merlin-mesh "Returning to ordinary wireless service: $1"
+    if ! { echo "$(stamp) $1" >"$install/.mesh-recovery" &&
+        mv "$install/.mesh-recovery" "$install/mesh.last-recovery"; }; then
+        logger -t merlin-mesh "Could not save mesh recovery reason"
+    fi
+}
+
 restore(){
     test -f armed || return 0
     mkdir recovering || return 0
-    if test ! -f switching; then rm -f mesh.profile armed; return 0; fi
     set +e
-    echo "$(stamp) restoring original path"
-    rm -f "$install/mesh.enabled" active
+    if test -f stop; then
+        if ! rm -f "$install/mesh.enabled"; then
+            logger -t merlin-mesh "Could not disable automatic mesh startup"
+        fi
+        set -- operator-stop
+    fi
+    record_recovery "${1:-guard-exit}"
+    if test ! -f switching; then
+        rm -f mesh.profile armed
+        if test -f "$install/mesh.enabled"; then touch retry; fi
+        return 0
+    fi
+    rm -f active
     for nic in umesh-test umesh-data; do
         if test -e "/sys/class/net/$nic"; then ip link delete "$nic"; fi
     done
@@ -221,7 +245,7 @@ restore(){
     while test "$n" -lt 30; do
         if wet_restored && ping -c1 -W1 "$gateway" >/dev/null 2>&1; then
             touch restored
-            return 0
+            break
         fi
         if test "$n" = 10 && retry_lease; then
             echo "$(stamp) retrying DHCP on the original ordinary parent"
@@ -229,6 +253,8 @@ restore(){
         n=$((n+1))
         sleep 2
     done
+    if test -f "$install/mesh.enabled" && test ! -f stop; then touch retry; fi
+    if test -f restored; then return 0; fi
     logger -t merlin-mesh "Wireless recovery not confirmed"
     return 1
 }
@@ -259,7 +285,7 @@ switch_link(){
     test -f armed
     test -f ready
     kill -0 "$(cat timer.pid)"
-    trap restore EXIT
+    trap 'restore startup-failed' EXIT
     trap 'exit 1' INT TERM
     touch switching
     kill -STOP "$(cat monitor.pid)"
@@ -384,58 +410,65 @@ supervise(){
     while test -e armed && test ! -f candidate; do
         if test "$(stamp)" -ge "$deadline" || test -f stop; then
             stop_worker
-            restore
+            restore startup-timeout
             return
         fi
         sleep 1
     done
     test -f candidate && test -f armed || return 0
+    mode=$(cat mode)
     deadline=$(($(stamp)+900))
-    first_inform=$(($(stamp)+100))
     good=0
     failures=0
     changed=0
     while test -e armed; do
         if ! kill -0 "$(cat timer.pid)" 2>/dev/null; then
-            restore
+            restore timer-lost
             return
         fi
-        if test -f stop || { test ! -f active && test "$(stamp)" -ge "$deadline"; }; then
-            restore
+        if test -f stop || { test "$mode" = boot && test ! -f "$install/mesh.enabled"; }; then
+            restore operator-stop
+            return
+        fi
+        if test ! -f active && test "$(stamp)" -ge "$deadline"; then
+            restore approval-timeout
             return
         fi
         if test -e /sys/class/net/eth6/master || test ! -d /sys/class/net/br0/brif/umesh-data; then
-            restore
+            restore bridge-lost
             return
         fi
-        if sh mesh.sh health; then
-            if test "$(stamp)" -lt "$first_inform" || recent_inform; then
-                failures=0
-                good=$((good+1))
-            else
-                good=0
-                failures=$((failures+1))
-                if test "$failures" -ge 3; then restore; return; fi
-            fi
+        if test -f active; then check="link"; else check="health"; fi
+        if sh mesh.sh "$check"; then
+            failures=0
+            good=$((good+1))
         else
             good=0
             failures=$((failures+1))
         fi
         if test "$failures" -ge 3 || { test -f change && test -f parents && test -f active; }; then
-            if test -f parents && test -f active &&
-                { test -f change || test "$changed" = 0 || test "$(stamp)" -ge "$((changed+300))"; } &&
-                watch_change; then
-                good=0
-                failures=0
-            else
-                restore
+            if test ! -f parents || test ! -f active; then
+                restore link-failed
                 return
             fi
+            if test ! -f change && test "$changed" != 0 && test "$(stamp)" -lt "$((changed+300))"; then
+                restore both-parents-failed
+                return
+            fi
+            if ! watch_change; then
+                restore parent-change-failed
+                return
+            fi
+            good=0
+            failures=0
         fi
-        if test ! -f active && test "$good" -ge 3 && recent_inform; then
-            if test "$(cat mode)" = boot || { test -f approved && test "$traffic" = true; }; then
+        if test ! -f active && test "$good" -ge 3; then
+            if test "$mode" = boot || { test "$mode" = enroll && test -f approved && recent_inform && test "$traffic" = true; }; then
                 ./mesh-profile active
-                touch "$install/mesh.enabled"
+                if test "$mode" = enroll; then
+                    touch "$install/mesh.enabled"
+                    mode=boot
+                fi
                 touch active
                 logger -t merlin-mesh "Four-address mesh uplink active"
             fi
@@ -458,7 +491,7 @@ case "${1:-}" in
         supervise
         ;;
     timer)
-        trap restore EXIT
+        trap 'restore timer-exit' EXIT
         trap 'exit 1' INT TERM
         if test -f parents; then
             sh mesh.sh supervise &
@@ -466,13 +499,14 @@ case "${1:-}" in
             if ! wait "$supervisor"; then echo 'Mesh supervisor stopped unexpectedly'; fi
             if test -f armed; then
                 stop_worker
-                restore
+                restore supervisor-exit
             fi
         else
             supervise
         fi
         trap - EXIT
         ;;
+    link) link_ok ;;
     health) health ;;
     *) exit 2 ;;
 esac

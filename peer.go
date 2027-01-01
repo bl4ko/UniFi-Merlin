@@ -132,11 +132,6 @@ func (p peerIdentity) apply(m *meshPeer, runtime string, enable bool) (err error
 	if err != nil {
 		return err
 	}
-	for i := range peerRadios {
-		if enable && !before[i][0].present && link.clients[i] != "" {
-			return fmt.Errorf("defer peer discovery on occupied %s", peerRadios[i])
-		}
-	}
 	var added []int
 	defer func() {
 		if err == nil || len(added) == 0 {
@@ -149,7 +144,7 @@ func (p peerIdentity) apply(m *meshPeer, runtime string, enable bool) (err error
 	}()
 	want := before
 	for i := range peerRadios {
-		if before[i][0].present == enable {
+		if before[i][0].present == enable || enable && link.clients[i] != "" {
 			continue
 		}
 		if enable {
@@ -166,6 +161,9 @@ func (p peerIdentity) apply(m *meshPeer, runtime string, enable bool) (err error
 			return errors.Join(errors.New("link changed during peer update"), err)
 		}
 	}
+	if enable && len(added) == 0 {
+		return errors.New("waiting for idle client radios for peer discovery")
+	}
 	return nil
 }
 
@@ -178,11 +176,14 @@ func (d *peerDiscovery) refresh(s session, runtime string) (err error) {
 	if s.mesh == nil || s.mesh.lastPeer == "" || s.mesh.action != "" || time.Since(d.last) < time.Minute {
 		return nil
 	}
-	d.last = time.Now()
 	enable, err := peerMarker(s.mesh.dir, "peer.enabled")
 	if err != nil || !enable && !d.managed {
 		return err
 	}
+	if active, err := peerMarker(runtime, "active"); err != nil || !active {
+		return errors.Join(err, errors.New("waiting for active mesh"))
+	}
+	d.last = time.Now()
 	lock, err := lockRadio()
 	if err != nil {
 		return err
